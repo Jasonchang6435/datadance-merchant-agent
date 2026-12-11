@@ -33,6 +33,8 @@ jobs:
           with urlopen("http://127.0.0.1:13000" + asset.group(), timeout=5) as r:
               assert r.status == 200 and len(r.read()) > 0
           PY
+      - name: Run the isolated wallet tool container
+        run: docker compose run --rm --build testnet simulate-wallets > artifacts/docker-wallet-fixture.json
       - if: always()
         run: |
           mkdir -p artifacts

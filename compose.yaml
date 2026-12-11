@@ -30,3 +30,11 @@ services:
       start_period: 3s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+  testnet:
+    profiles: [tools]
+    build:
+      context: .
+      dockerfile: docker/testnet.Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
