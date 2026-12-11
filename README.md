@@ -65,3 +65,13 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 | P07 | [可选 Neo4j 扩展](docs/ADR-007-optional-campaign-graph.md) |
 
 这是个人作品集，不是 DataDance 官方产品。Actions 启动的是一次性测试环境；没有持续运行的公网服务。模型、链数据、钱包、业务资料均是离线或合成模拟；真实 DDC/Explore 集成、企业账户和生产环境部署不在此演示范围。
+
+## Docker 部署（默认离线工作台）
+
+```bash
+docker compose up --build --wait
+# 在同一台机器打开 http://127.0.0.1:3000
+docker compose down
+```
+
+可用 `MERCHANT_WEB_PORT=13000 docker compose up --build --wait` 改宿主端口。FastAPI 只在容器网络可达；Next.js 默认只绑定宿主回环地址。在远程主机运行时，建议通过 SSH 转发访问，不要直接公开没有登录保护的演示。完整 PostgreSQL、检索及异步组件的集成验证仍由项目 CI 启动；默认 Compose 是最小可运行工作台，不会启动生产数据库或写链。
