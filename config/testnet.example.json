@@ -1,0 +1,16 @@
+{
+  "mode": "evm_testnet_readonly",
+  "chain_id": 0,
+  "genesis_hash": "",
+  "rpc_url_env": "MERCHANT_TESTNET_RPC",
+  "min_native_wei": 1,
+  "wallets": {
+    "operator": "",
+    "approver": "",
+    "recipient": ""
+  },
+  "contracts": {
+    "membership": "",
+    "token": ""
+  }
+}

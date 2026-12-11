@@ -30,3 +30,13 @@ services:
       start_period: 3s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+  testnet:
+    profiles: [tools]
+    environment:
+      MERCHANT_TESTNET_RPC: "${MERCHANT_TESTNET_RPC:-}"
+    build:
+      context: .
+      dockerfile: docker/testnet.Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

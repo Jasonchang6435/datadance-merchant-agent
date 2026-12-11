@@ -10,3 +10,11 @@ next-env.d.ts
 *.tsbuildinfo
 artifacts/
 .env*
+
+secrets/
+*.key
+*.pem
+*.local.json
+*.local.toml
+
+!.env.example

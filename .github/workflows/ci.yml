@@ -86,6 +86,8 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - run: bash scripts/run-smoke.sh
+      - name: Run offline multi-wallet self-test
+        run: python -m merchant_mvp.testnet simulate-wallets > artifacts/wallet-fixture.json
       - name: Run frozen fixture evaluations
         run: python -m merchant_mvp.evaluate > artifacts/evaluation-report.json
       - uses: actions/upload-artifact@v4

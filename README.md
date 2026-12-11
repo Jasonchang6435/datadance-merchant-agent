@@ -75,3 +75,5 @@ docker compose down
 ```
 
 可用 `MERCHANT_WEB_PORT=13000 docker compose up --build --wait` 改宿主端口。FastAPI 只在容器网络可达；Next.js 默认只绑定宿主回环地址。在远程主机运行时，建议通过 SSH 转发访问，不要直接公开没有登录保护的演示。完整 PostgreSQL、检索及异步组件的集成验证仍由项目 CI 启动；默认 Compose 是最小可运行工作台，不会启动生产数据库或写链。
+
+可从 `.env.example` 复制本地 `.env`，用于配置端口及测试网工具。测试网和本地钱包脚本见 [测试网准备](docs/TESTNET-SETUP.md)。工作台仍固定为合成数据；真实测试网检查需单独执行预检命令。
