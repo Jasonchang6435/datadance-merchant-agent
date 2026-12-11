@@ -32,6 +32,8 @@ services:
     security_opt: [no-new-privileges:true]
   testnet:
     profiles: [tools]
+    environment:
+      MERCHANT_TESTNET_RPC: "${MERCHANT_TESTNET_RPC:-}"
     build:
       context: .
       dockerfile: docker/testnet.Dockerfile

@@ -16,3 +16,5 @@ secrets/
 *.pem
 *.local.json
 *.local.toml
+
+!.env.example

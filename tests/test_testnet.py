@@ -7,7 +7,7 @@ from unittest.mock import patch
 from eth_account import Account
 
 from merchant_mvp.testnet import (ALLOWED, PreflightError, Rpc, load_profile,
-                                   local_key_check, preflight, simulate_wallets)
+                                   local_key_check, preflight, runtime_value, simulate_wallets)
 
 def profile_data():
     return {"mode":"evm_testnet_readonly","chain_id":12345,"genesis_hash":"0x"+"a"*64,
@@ -97,3 +97,13 @@ class TestnetTests(unittest.TestCase):
         self.assertFalse(result["broadcast"])
         self.assertEqual(set(result),{"mode","wallets","unique_roles","operator_signature_verified",
                                      "not_approver_signature","broadcast"})
+
+    def test_env_file_is_optional_literal_and_not_executed(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {}, clear=True):
+            file=Path(d)/".env"
+            file.write_text("MERCHANT_TESTNET_RPC='https://example.invalid/x?y=3'\nMERCHANT_TESTNET_KEY_FILE=${HOME}/test.key\n")
+            self.assertEqual(runtime_value("MERCHANT_TESTNET_RPC",file),"https://example.invalid/x?y=3")
+            self.assertEqual(runtime_value("MERCHANT_TESTNET_KEY_FILE",file),"${HOME}/test.key")
+            with patch.dict(os.environ,{"MERCHANT_TESTNET_RPC":"https://configured.invalid"}):
+                self.assertEqual(runtime_value("MERCHANT_TESTNET_RPC",file),"https://configured.invalid")
+            self.assertEqual(runtime_value("MERCHANT_TESTNET_RPC"),"")

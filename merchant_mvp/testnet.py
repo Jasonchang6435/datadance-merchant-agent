@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from dotenv import dotenv_values
 from eth_account import Account
 from eth_account.messages import encode_defunct
 
@@ -166,24 +167,42 @@ def simulate_wallets():
             "operator_signature_verified":recovered==addresses["operator"],
             "not_approver_signature":recovered!=addresses["approver"],"broadcast":False}
 
+def runtime_value(name, env_file=None):
+    if os.environ.get(name):
+        return os.environ[name]
+    if env_file is None:
+        return ""
+    file=Path(env_file)
+    if not file.is_file():
+        raise PreflightError("env_file_not_found")
+    try:
+        # Never source executable shell content or interpolate nested variables.
+        return dotenv_values(file,interpolate=False).get(name) or ""
+    except (OSError,ValueError):
+        raise PreflightError("invalid_env_file") from None
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("simulate-wallets")
     live=sub.add_parser("preflight")
     live.add_argument("--config",required=True)
+    live.add_argument("--env-file")
     check=sub.add_parser("check-local-key")
-    check.add_argument("--key-file",required=True)
+    check.add_argument("--key-file")
+    check.add_argument("--env-file")
     check.add_argument("--expected-address",required=True)
     args=p.parse_args(argv)
     try:
         if args.command=="simulate-wallets":
             result=simulate_wallets()
         elif args.command=="check-local-key":
-            result=local_key_check(args.key_file,args.expected_address)
+            key_file=args.key_file or runtime_value("MERCHANT_TESTNET_KEY_FILE",args.env_file)
+            if not key_file: raise PreflightError("set_local_key_file_path")
+            result=local_key_check(key_file,args.expected_address)
         else:
             profile=load_profile(args.config)
-            result=preflight(profile,Rpc(os.environ.get(profile["rpc_url_env"],"")))
+            result=preflight(profile,Rpc(runtime_value(profile["rpc_url_env"],args.env_file)))
         print(json.dumps(result,indent=2))
         return 2 if result.get("ready_for_further_review") is False else 0
     except PreflightError as exc:

@@ -34,7 +34,15 @@ jobs:
               assert r.status == 200 and len(r.read()) > 0
           PY
       - name: Run the isolated wallet tool container
-        run: docker compose run --rm --build testnet simulate-wallets > artifacts/docker-wallet-fixture.json
+        run: |
+          docker compose --profile tools build testnet
+          docker compose run --rm -T testnet simulate-wallets > artifacts/docker-wallet-fixture.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("artifacts/docker-wallet-fixture.json").read_text())
+          assert result["unique_roles"] and result["operator_signature_verified"] and not result["broadcast"]
+          PY
       - if: always()
         run: |
           mkdir -p artifacts
