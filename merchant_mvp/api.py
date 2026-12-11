@@ -1,0 +1,37 @@
+"""Fixture-only HTTP surface. Intended for localhost, not a tenant-aware service."""
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, StrictInt, StrictStr
+from .core import Query, onboarding
+from .fixtures import FixturePorts, service
+
+app = FastAPI(title="DataDance Merchant Agent Offline MVP", version="0.1.0")
+
+
+class DiagnosisRequest(BaseModel):
+    chain_id: StrictInt
+    tx_hash: StrictStr
+    scenario: StrictStr = "behind"
+
+
+class OnboardingRequest(BaseModel):
+    version: StrictStr
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "mode": "fixture"}
+
+
+@app.post("/onboarding/checks")
+def checks(req: OnboardingRequest):
+    return onboarding(req.version, FixturePorts("behind"))
+
+
+@app.post("/cases/diagnose")
+def diagnose(req: DiagnosisRequest):
+    try:
+        query = Query(req.chain_id, req.tx_hash)
+        return service(req.scenario).diagnose(query).to_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+

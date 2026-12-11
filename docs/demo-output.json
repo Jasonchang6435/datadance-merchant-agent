@@ -1,0 +1,198 @@
+{
+  "behind": {
+    "chain_status": "confirmed",
+    "membership_status": "mint_observed",
+    "explorer_status": "behind",
+    "reason": "membership_watermark_below_event_block",
+    "evidence": [
+      {
+        "id": "fixture.chain",
+        "source": "fixture://chain",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "receipt",
+          "receipt_status": 1,
+          "canonical": true,
+          "confirmations": 3,
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "logs": [
+            {
+              "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+              "decode_status": "decoded",
+              "signature": "Transfer(bytes32,bytes32,uint256)",
+              "from": "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "to": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "token_id": 7
+            }
+          ]
+        }
+      },
+      {
+        "id": "rule.membership-mint",
+        "source": "membership_rule",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+          "token_ids": [
+            7
+          ],
+          "basis": "fixture.chain"
+        }
+      },
+      {
+        "id": "fixture.explorer",
+        "source": "fixture://explorer",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "available",
+          "stream": "membership_mint",
+          "watermark": 118,
+          "record": null
+        }
+      }
+    ],
+    "mode": "fixture"
+  },
+  "unknown": {
+    "chain_status": "confirmed",
+    "membership_status": "mint_observed",
+    "explorer_status": "unknown",
+    "reason": "comparable_watermark_missing",
+    "evidence": [
+      {
+        "id": "fixture.chain",
+        "source": "fixture://chain",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "receipt",
+          "receipt_status": 1,
+          "canonical": true,
+          "confirmations": 3,
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "logs": [
+            {
+              "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+              "decode_status": "decoded",
+              "signature": "Transfer(bytes32,bytes32,uint256)",
+              "from": "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "to": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "token_id": 7
+            }
+          ]
+        }
+      },
+      {
+        "id": "rule.membership-mint",
+        "source": "membership_rule",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+          "token_ids": [
+            7
+          ],
+          "basis": "fixture.chain"
+        }
+      },
+      {
+        "id": "fixture.explorer",
+        "source": "fixture://explorer",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "available",
+          "stream": "membership_mint",
+          "watermark": null,
+          "record": null
+        }
+      }
+    ],
+    "mode": "fixture"
+  },
+  "mismatch": {
+    "chain_status": "confirmed",
+    "membership_status": "mint_observed",
+    "explorer_status": "mismatch",
+    "reason": "indexed_block_but_record_missing",
+    "evidence": [
+      {
+        "id": "fixture.chain",
+        "source": "fixture://chain",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "receipt",
+          "receipt_status": 1,
+          "canonical": true,
+          "confirmations": 3,
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "logs": [
+            {
+              "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+              "decode_status": "decoded",
+              "signature": "Transfer(bytes32,bytes32,uint256)",
+              "from": "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "to": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "token_id": 7
+            }
+          ]
+        }
+      },
+      {
+        "id": "rule.membership-mint",
+        "source": "membership_rule",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "abi_ref": "b12bf19d91cfbac5dc93c1a9801f1a9c468587d5:src/Membership.sol",
+          "block_number": 120,
+          "block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "contract": "0xcccccccccccccccccccccccccccccccccccccccc",
+          "token_ids": [
+            7
+          ],
+          "basis": "fixture.chain"
+        }
+      },
+      {
+        "id": "fixture.explorer",
+        "source": "fixture://explorer",
+        "observed_at": "2026-12-11T08:00:00Z",
+        "chain_id": 31337,
+        "tx_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "detail": {
+          "lookup": "available",
+          "stream": "membership_mint",
+          "watermark": 125,
+          "record": null,
+          "receipt_block_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    ],
+    "mode": "fixture"
+  }
+}
