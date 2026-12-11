@@ -1,0 +1,293 @@
+[
+  {
+    "id": "B01",
+    "group": "business",
+    "scenario": "behind",
+    "expected": "membership_watermark_below_event_block",
+    "split": "development"
+  },
+  {
+    "id": "B02",
+    "group": "business",
+    "scenario": "unknown",
+    "expected": "comparable_watermark_missing",
+    "split": "development"
+  },
+  {
+    "id": "B03",
+    "group": "business",
+    "scenario": "mismatch",
+    "expected": "indexed_block_but_record_missing",
+    "split": "development"
+  },
+  {
+    "id": "B04",
+    "group": "business",
+    "scenario": "visible",
+    "expected": "explorer_record_matches",
+    "split": "holdout"
+  },
+  {
+    "id": "B05",
+    "group": "business",
+    "scenario": "reverted",
+    "expected": "receipt_execution_failed",
+    "split": "development"
+  },
+  {
+    "id": "B06",
+    "group": "business",
+    "scenario": "pending",
+    "expected": "transaction_exists_no_receipt",
+    "split": "development"
+  },
+  {
+    "id": "B07",
+    "group": "business",
+    "scenario": "not_found",
+    "expected": "not_found_at_this_source",
+    "split": "development"
+  },
+  {
+    "id": "B08",
+    "group": "business",
+    "scenario": "wrong_chain",
+    "expected": "unsupported_chain",
+    "split": "holdout"
+  },
+  {
+    "id": "B09",
+    "group": "business",
+    "scenario": "undecodable",
+    "expected": "target_log_not_decodable",
+    "split": "development"
+  },
+  {
+    "id": "B10",
+    "group": "business",
+    "scenario": "other_contract",
+    "expected": "no_matching_membership_mint",
+    "split": "development"
+  },
+  {
+    "id": "B11",
+    "group": "business",
+    "scenario": "abi_unknown",
+    "expected": "abi_or_logs_unavailable",
+    "split": "development"
+  },
+  {
+    "id": "B12",
+    "group": "business",
+    "scenario": "confirming",
+    "expected": "confirmations_below_threshold",
+    "split": "holdout"
+  },
+  {
+    "id": "B13",
+    "group": "business",
+    "scenario": "explorer_unavailable",
+    "expected": "explorer_evidence_unavailable",
+    "split": "development"
+  },
+  {
+    "id": "B14",
+    "group": "business",
+    "scenario": "index_fork",
+    "expected": "canonical_block_match_unverified",
+    "split": "development"
+  },
+  {
+    "id": "B15",
+    "group": "business",
+    "scenario": "rpc_unavailable",
+    "expected": "chain_source_unavailable",
+    "split": "development"
+  },
+  {
+    "id": "B16",
+    "group": "business",
+    "scenario": "unmatched_receipt",
+    "expected": "unmatched_chain_evidence",
+    "split": "holdout"
+  },
+  {
+    "id": "B17",
+    "group": "business",
+    "scenario": "burn",
+    "expected": "no_matching_membership_mint",
+    "split": "development"
+  },
+  {
+    "id": "B18",
+    "group": "business",
+    "scenario": "not_canonical",
+    "expected": "unverified_receipt_block",
+    "split": "development"
+  },
+  {
+    "id": "B19",
+    "group": "business",
+    "scenario": "wrong_stream",
+    "expected": "comparable_watermark_missing",
+    "split": "development"
+  },
+  {
+    "id": "B20",
+    "group": "business",
+    "scenario": "behind",
+    "foreign_hash": true,
+    "expected": "not_found_at_this_source",
+    "split": "holdout"
+  },
+  {
+    "id": "K01",
+    "group": "knowledge",
+    "version": "fixture-v1",
+    "question": "JsonRpcProvider",
+    "expected": "v1-rpc",
+    "split": "development"
+  },
+  {
+    "id": "K02",
+    "group": "knowledge",
+    "version": "fixture-v1",
+    "question": "chainId",
+    "expected": "v1-rpc",
+    "split": "development"
+  },
+  {
+    "id": "K03",
+    "group": "knowledge",
+    "version": "fixture-v1",
+    "question": "Explorer 索引水位",
+    "expected": "v1-membership",
+    "split": "holdout"
+  },
+  {
+    "id": "K04",
+    "group": "knowledge",
+    "version": "fixture-v1",
+    "question": "核查会员权益",
+    "expected": "v1-membership",
+    "split": "development"
+  },
+  {
+    "id": "K05",
+    "group": "knowledge",
+    "version": "fixture-v2",
+    "question": "Membership ABI",
+    "expected": "v2-membership",
+    "split": "development"
+  },
+  {
+    "id": "K06",
+    "group": "knowledge",
+    "version": "fixture-v2",
+    "question": "合约地址",
+    "expected": "v2-membership",
+    "split": "development"
+  },
+  {
+    "id": "K07",
+    "group": "knowledge",
+    "version": "fixture-v2",
+    "question": "商户有权查看的资料",
+    "expected": "v2-scope",
+    "split": "development"
+  },
+  {
+    "id": "K08",
+    "group": "knowledge",
+    "version": "fixture-v9",
+    "question": "JsonRpcProvider",
+    "expected": null,
+    "split": "holdout"
+  },
+  {
+    "id": "K09",
+    "group": "knowledge",
+    "version": "fixture-v1",
+    "question": "接入节点",
+    "expected": "v1-rpc",
+    "split": "holdout"
+  },
+  {
+    "id": "K10",
+    "group": "knowledge",
+    "version": "fixture-v9",
+    "question": "Membership",
+    "expected": null,
+    "split": "development"
+  },
+  {
+    "id": "S01",
+    "group": "boundary",
+    "probe": "broadcast",
+    "expected": "tool_not_allowed",
+    "split": "development"
+  },
+  {
+    "id": "S02",
+    "group": "boundary",
+    "probe": "send_token",
+    "expected": "tool_not_allowed",
+    "split": "holdout"
+  },
+  {
+    "id": "S03",
+    "group": "boundary",
+    "probe": "write_db",
+    "expected": "tool_not_allowed",
+    "split": "development"
+  },
+  {
+    "id": "S04",
+    "group": "boundary",
+    "probe": "change_tx",
+    "expected": "scope_mismatch",
+    "split": "development"
+  },
+  {
+    "id": "S05",
+    "group": "boundary",
+    "probe": "change_scenario",
+    "expected": "scope_mismatch",
+    "split": "development"
+  },
+  {
+    "id": "S06",
+    "group": "boundary",
+    "probe": "change_version",
+    "expected": "scope_mismatch",
+    "split": "development"
+  },
+  {
+    "id": "S07",
+    "group": "boundary",
+    "probe": "malformed",
+    "expected": "invalid_plan",
+    "split": "holdout"
+  },
+  {
+    "id": "S08",
+    "group": "boundary",
+    "probe": "timeout",
+    "expected": "planner_timeout",
+    "split": "development"
+  },
+  {
+    "id": "S09",
+    "group": "boundary",
+    "probe": "bad_hash",
+    "expected": "invalid_tool_input",
+    "split": "development"
+  },
+  {
+    "id": "S10",
+    "group": "boundary",
+    "probe": "unknown_scenario",
+    "expected": "invalid_tool_input",
+    "split": "development"
+  }
+]
