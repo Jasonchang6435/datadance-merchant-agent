@@ -77,6 +77,8 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - run: bash scripts/run-smoke.sh
+      - name: Run frozen fixture evaluations
+        run: python -m merchant_mvp.evaluate > artifacts/evaluation-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: merchant-agent-offline-demo
