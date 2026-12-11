@@ -1,0 +1,7 @@
+[
+  {"id":"v1-rpc","tenant":"demo","version":"fixture-v1","source":"fixture://sdk/v1/provider","text":"JsonRpcProvider 用于只读 RPC 查询。接入前核对测试环境 chainId。"},
+  {"id":"v1-membership","tenant":"demo","version":"fixture-v1","source":"fixture://sdk/v1/membership","text":"Membership 会员权益使用指定合约。到账核查应对比链上回执和 Explorer 索引水位。"},
+  {"id":"v2-membership","tenant":"demo","version":"fixture-v2","source":"fixture://sdk/v2/membership","text":"Membership 升级时必须核对 ABI 版本与合约地址。授权后由商户提交。"},
+  {"id":"v2-scope","tenant":"demo","version":"fixture-v2","source":"fixture://sdk/v2/isolation","text":"工作台只能读取当前商户有权查看的资料；找不到资料时说明证据不足。"},
+  {"id":"other-private","tenant":"other","version":"fixture-v1","source":"fixture://other/private","text":"JsonRpcProvider 会员 权益 DDC chainId 异常。专属于另一租户的模拟资料。"}
+]

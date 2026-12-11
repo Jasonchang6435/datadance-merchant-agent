@@ -37,6 +37,8 @@ for name in ("behind", "unknown", "mismatch", "visible"):
 
 onboard = json.loads(read("/api/agent/query", {"task":"onboarding","version":"fixture-v1"}))
 assert onboard["result"]["source"] == "fixture://sdk/fixture-v1"
+knowledge = json.loads(read("/api/agent/query", {"task":"knowledge","version":"fixture-v1","question":"JsonRpcProvider"}))
+assert knowledge["result"]["citations"][0]["chunk_id"]=="v1-rpc"
 try:
     read("/api/agent/query", {"task":"broadcast"})
 except HTTPError as exc:

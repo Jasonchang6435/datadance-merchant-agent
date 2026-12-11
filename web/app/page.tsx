@@ -5,14 +5,15 @@ import type {FormEvent} from "react";
 type Fixtures = {chain_id: number; tx_hash: string; scenarios: string[]};
 type Fact = {id: string; source: string; observed_at: string; detail: unknown};
 type Data = {reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
-  status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]};
+  status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
 type Report = {result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
 const scenarios: Record<string,string> = {behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
 
 export default function Workbench() {
   const [fixtures,setFixtures] = useState<Fixtures|null>(null);
-  const [task,setTask] = useState<"diagnose"|"onboarding">("diagnose");
+  const [task,setTask] = useState<"diagnose"|"onboarding"|"knowledge">("diagnose");
   const [scenario,setScenario] = useState("behind");
+  const [question,setQuestion] = useState("JsonRpcProvider");
   const [version,setVersion] = useState("fixture-v1");
   const [hash,setHash] = useState("");
   const [chain,setChain] = useState(31337);
@@ -41,7 +42,7 @@ export default function Workbench() {
     inflight.current = controller;
     setLoading(true);
     try {
-      const payload = task === "diagnose" ? {task, chain_id:chain, tx_hash:hash, scenario} : {task,version};
+      const payload = task === "diagnose" ? {task, chain_id:chain, tx_hash:hash, scenario} : task === "knowledge" ? {task,version,question} : {task,version};
       const r = await fetch("/api/agent/query", {method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify(payload), signal:controller.signal});
       if (!r.ok) throw Error(r.status === 422 ? "输入不符合要求。" : "本地 API 暂不可用。");
@@ -60,7 +61,7 @@ export default function Workbench() {
     <p className="notice">P02 离线演示 · 合成数据 · FakeModel · 不连接真实链或钱包</p>
     <form onSubmit={submit}>
       <label>任务<select value={task} onChange={e=>{clear();setTask(e.target.value as typeof task);}}>
-        <option value="diagnose">核对 Membership 交易</option><option value="onboarding">生成 SDK 接入清单</option>
+        <option value="diagnose">核对 Membership 交易</option><option value="onboarding">生成 SDK 接入清单</option><option value="knowledge">查询 SDK 知识库</option>
       </select></label>
       {task==="diagnose" ? <>
         <label>演示场景<select value={scenario} onChange={e=>{clear();setScenario(e.target.value);}}>
@@ -71,6 +72,7 @@ export default function Workbench() {
       </> : <label>SDK 文档版本<select value={version} onChange={e=>{clear();setVersion(e.target.value);}}>
         <option>fixture-v1</option><option>fixture-v2</option><option>unavailable</option>
       </select></label>}
+      {task==="knowledge" && <label>问题<input required maxLength={320} value={question} onChange={e=>{clear();setQuestion(e.target.value);}}/></label>}
       <button disabled={loading || !fixtures}>{loading ? "查询中…" : "运行只读检查"}</button>
     </form>
     <section aria-live="polite">
@@ -79,6 +81,8 @@ export default function Workbench() {
       {result?.reason && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd><dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
       {result?.checklist && (result.checklist.length ? <><ol>{result.checklist.map(item=><li key={item}>{item}</li>)}</ol><p>来源：<code>{result.source}</code></p></> : <p>该 SDK 版本没有可核验资料。</p>)}
       {result?.evidence?.map(f=><details key={f.id}><summary>{f.id} · {f.observed_at}</summary><code>{f.source}</code><pre>{JSON.stringify(f.detail,null,2)}</pre></details>)}
+      {result?.citations?.map(c=><article key={c.chunk_id}><p>{c.excerpt}</p><code>{c.version} · {c.source}</code></article>)}
+      {result?.status==="insufficient_evidence" && <p>当前版本没有足够的资料。</p>}
       {report?.trace.map((step,i)=><p key={i} className="eyebrow">工具调用：{step.tool} / {step.status}</p>)}
       {!report&&!error&&!loading&&<p>选择场景并运行，查看报告和原始证据。</p>}
     </section>

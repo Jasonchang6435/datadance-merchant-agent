@@ -8,13 +8,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .core import Query, onboarding
 from .fixtures import SCENARIOS, FixturePorts, service
+from .retrieval import Retrieval, StaticSearch, corpus
+from functools import lru_cache
 
 BUDGET = 6
 
 class Inputs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    task: Literal["onboarding", "diagnose"]
+    task: Literal["onboarding", "diagnose", "knowledge"]
     version: str = Field(default="fixture-v1", max_length=80)
+    question: str = Field(default="", max_length=320)
     chain_id: int = Field(default=31337, gt=0, le=2**53-1)
     tx_hash: str = Field(default="", max_length=66)
     scenario: str = Field(default="behind", max_length=40)
@@ -29,6 +32,17 @@ class OnboardArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: str = Field(min_length=1, max_length=80)
 
+class KnowledgeArgs(OnboardArgs):
+    question: str = Field(min_length=1, max_length=320)
+
+@lru_cache(maxsize=1)
+def fixture_retriever() -> Retrieval:
+    docs=corpus()
+    return Retrieval(docs,StaticSearch(docs),StaticSearch(docs,dense=True))
+
+def knowledge(question: str, version: str) -> dict:
+    return fixture_retriever().find(question,"demo",version)
+
 def diagnose(chain_id: int, tx_hash: str, scenario: str) -> dict:
     return service(scenario).diagnose(Query(chain_id, tx_hash)).to_dict()
 
@@ -36,6 +50,7 @@ def checklist(version: str) -> dict:
     return onboarding(version, FixturePorts("behind"))
 
 TOOLS = {
+    "knowledge": StructuredTool.from_function(knowledge, name="knowledge", description="Find citeable versioned fixture SDK evidence.", args_schema=KnowledgeArgs),
     "diagnose": StructuredTool.from_function(diagnose, name="diagnose", description="Read fixture chain receipt and Explorer evidence.", args_schema=DiagnoseArgs),
     "onboarding": StructuredTool.from_function(checklist, name="onboarding", description="Read version-specific synthetic onboarding checklist.", args_schema=OnboardArgs),
 }
@@ -51,7 +66,8 @@ class State(TypedDict, total=False):
 class FakeModel:
     """Deterministic planner; no credentials, remote model, or chat history."""
     def __call__(self, req: Inputs) -> dict:
-        keys = ("version",) if req.task == "onboarding" else ("chain_id", "tx_hash", "scenario")
+        keys = {"onboarding": ("version",), "knowledge": ("question","version"),
+                "diagnose": ("chain_id","tx_hash","scenario")}[req.task]
         return {"name": req.task, "args": {key: getattr(req, key) for key in keys}}
 
 def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
