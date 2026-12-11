@@ -3,3 +3,10 @@ __pycache__/
 *.pyc
 .DS_Store
 
+
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+artifacts/
+.env*
