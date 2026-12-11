@@ -46,3 +46,22 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 另开终端运行前端：`npm run start --prefix web -- --hostname 127.0.0.1`，打开 http://127.0.0.1:3000。
 
 `bash scripts/run-smoke.sh` 会启动两个本地进程，验证 HTML、工作台代理、四种 Explorer 结果、SDK 证据与写入拒绝，结束即关闭进程。若端口占用，可设置 `API_PORT` 和 `WEB_PORT`。CI 打包源码、样例输出与冒烟结果，不是常驻部署。工作台仅用于合成数据；不含用户身份验证或真实模型，不应该公开绑定或接入生产数据。
+
+## 面试演示顺序
+
+1. 本地打开工作台，依次选择「索引落后」「无水位」「索引已覆盖但缺记录」，展开链回执与 Explorer 证据。
+2. 查询 SDK 文档，对比同一问题在不同版本的引用；没有该版本时不借用别的版本。
+3. 在最近一次 Actions 的 Artifacts 下载 `approval-lifecycle.json`，说明不同操作者审批及 FakeWallet 边界；下载 `ingestion-example.json` 和 `evaluation-report.json` 查看验证证据。
+4. 可选读 `campaign-evidence.json`，它只证明模拟活动到回执的关联路径，不证明实际销售成效。
+
+| 阶段 | 文档 |
+| --- | --- |
+| P00–P01 | [项目规格](docs/PROJECT_SPEC.md) · [验收矩阵](docs/acceptance-matrix.md) |
+| P02 | [只读工作台](docs/P02-VERIFICATION.md) |
+| P03 | [审批账本](docs/P03-APPROVAL.md) |
+| P04 | [版本知识库](docs/P04-RETRIEVAL.md) |
+| P05 | [资料接入与 MCP](docs/P05-INGESTION-MCP.md) |
+| P06 | [离线评测](docs/P06-EVALUATION.md) |
+| P07 | [可选 Neo4j 扩展](docs/ADR-007-optional-campaign-graph.md) |
+
+这是个人作品集，不是 DataDance 官方产品。Actions 启动的是一次性测试环境；没有持续运行的公网服务。模型、链数据、钱包、业务资料均是离线或合成模拟；真实 DDC/Explore 集成、企业账户和生产环境部署不在此演示范围。
