@@ -44,3 +44,25 @@ python -m merchant_mvp.testnet check-local-key \
 ```
 
 也可以用 `--key-file` 显式指定文件路径。该命令不联网，也不签名，只在本机比较推导地址，且拒绝符号链接、非本人文件和其他用户可读文件。后续若需要发送一笔真实测试交易，仍应先核对官方链和部署地址、固定 ABI 与交易参数，并由你在钱包里单独确认。
+
+## 4. P10：对账已部署的 DDCTEST（只读）
+
+独立命令只核对一笔已公开的 DDCTEST 部署交易，不做新部署。不需要账户、私钥、
+Gas 或 .env。固定 DDC-Dev chain ID 44508 / 0xaddc，且必须匹配创世块后才读回执。
+公开测试网配置来自用户对官方仓库和官方 RPC 的复核；回执与 Explore API 响应仍需现场验收。
+
+```bash
+python -m merchant_mvp.ddc_readonly
+# Docker（默认仍不启动这个工具服务）
+docker compose run --rm --build --entrypoint python testnet -m merchant_mvp.ddc_readonly
+```
+
+检查交易哈希、成功状态、区块高度，以及属于 DDCTEST 的日志地址、topics、data
+和重复次数。RPC 回执还需匹配合约部署地址；不依赖首页区块高度，不宣称最终确认。
+只接受已识别的 API 响应结构；空结果、访问被拒、字段异常和数据差异各自单列。
+没有日志索引水位时，不把缺失或差异描述为索引落后或最终不一致。
+
+单元测试使用合成响应，既不证明线上字段完整，也不访问网络。
+云端直接请求 RPC 和 Explore API 目前均返回 403；Explore 网页显示部署成功，
+不等于 API 或 RPC 对账通过。待在团队允许访问的环境执行上述命令；
+仅分享输出的摘要，不采集私有接口、访问令牌或原始日志响应。
