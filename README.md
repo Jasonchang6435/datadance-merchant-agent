@@ -37,3 +37,12 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 - merchant_mvp/core.py：可单测规则；fixtures.py：离线数据与适配器；cli.py / api.py：真实入口。
 - 下一批才做 P02（商户工作台、LangGraph 和只读工具）。Token/RBAC/审批留给 P03，不把模拟对账误写成已集成。
 
+
+## P02 商户工作台（只读演示）
+
+前端：Node.js 24、Next.js。后端：Python 3.12、FastAPI、LangGraph。
+安装并构建：`python -m pip install -r requirements.lock`、`npm ci --prefix web`、`npm run build --prefix web`。
+运行后端：`python -m uvicorn merchant_mvp.api:app --host 127.0.0.1 --port 8000`。
+另开终端运行前端：`npm run start --prefix web -- --hostname 127.0.0.1`，打开 http://127.0.0.1:3000。
+
+`bash scripts/run-smoke.sh` 会启动两个本地进程，验证 HTML、工作台代理、四种 Explorer 结果、SDK 证据与写入拒绝，结束即关闭进程。若端口占用，可设置 `API_PORT` 和 `WEB_PORT`。CI 打包源码、样例输出与冒烟结果，不是常驻部署。工作台仅用于合成数据；不含用户身份验证或真实模型，不应该公开绑定或接入生产数据。

@@ -1,6 +1,7 @@
 """Fixture-only HTTP surface. Intended for localhost, not a tenant-aware service."""
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, StrictInt, StrictStr
+from .agent import Inputs, ask, demo_cases
 from .core import Query, onboarding
 from .fixtures import FixturePorts, service
 
@@ -35,3 +36,15 @@ def diagnose(req: DiagnosisRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+
+
+@app.get("/agent/fixtures")
+def agent_fixtures():
+    return demo_cases()
+
+
+
+
+@app.post("/agent/query")
+def agent_query(req: Inputs):
+    return ask(req)
