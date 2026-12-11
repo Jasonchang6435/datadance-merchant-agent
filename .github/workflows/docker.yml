@@ -1,0 +1,47 @@
+name: Docker Compose Smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MERCHANT_WEB_PORT: '13000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: |
+          mkdir -p artifacts
+          python3 scripts/smoke.py http://127.0.0.1:13000 | tee artifacts/compose-smoke.json
+          # Next.js standalone must also serve its built client bundles.
+          curl --fail --silent http://127.0.0.1:13000/ > artifacts/index.html
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from urllib.request import urlopen
+          html = Path("artifacts/index.html").read_text()
+          asset = re.search(r'/_next/static/[^"\s]+\.js', html)
+          assert asset, "No browser bundle found"
+          with urlopen("http://127.0.0.1:13000" + asset.group(), timeout=5) as r:
+              assert r.status == 200 and len(r.read()) > 0
+          PY
+      - if: always()
+        run: |
+          mkdir -p artifacts
+          docker compose ps > artifacts/compose-ps.txt
+          docker compose logs --no-color > artifacts/compose.log
+          docker compose down --volumes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-compose-evidence
+          path: artifacts/
+          if-no-files-found: error

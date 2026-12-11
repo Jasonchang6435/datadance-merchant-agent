@@ -1,0 +1,32 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      MERCHANT_API_ORIGIN: http://api:8000
+    ports:
+      - "127.0.0.1:${MERCHANT_WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/agent/fixtures').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

@@ -1,0 +1,14 @@
+.git
+.github
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.next
+**/node_modules
+**/.env*
+**/*.pem
+**/*.key
+**/secrets
+**/*.local.toml
+**/*.local.json
+artifacts
