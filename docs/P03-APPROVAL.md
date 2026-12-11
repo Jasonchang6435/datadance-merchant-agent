@@ -1,0 +1,7 @@
+# P03: tenant-scoped approval ledger
+
+The demo models two operations: granting Membership benefits and distributing units of an existing fixture Token. Both require operator creation, an independent approver decision bound to the exact intent digest, then operator-triggered FakeWallet simulation. Rejection is terminal. Repeated creates use a per-operator idempotency key; repeated simulation returns the same receipt. The service never signs, sends, mints a new token, or creates a fake on-chain confirmation.
+
+PostgreSQL owns intents and append-only audit events; state changes use row locks and are committed with the audit record. Application roles are fetched from PostgreSQL, not trusted from parameters. Transaction-local tenant context supplies a second isolation boundary via forced RLS and a non-owner, non-BYPASSRLS runtime role. The principal must already come from trusted application authentication; this demo exposes no approval HTTP route, and its DB credentials must not be exposed to users. Production needs session integration, operational key separation, and a deployment-managed migration/seed role. The test superuser is isolated to the disposable CI service and is not the service role.
+
+CI provisions the fixture PostgreSQL server, applies the database schema, runs positive and negative tests, and uploads the synthetic lifecycle result. The default workbench still offers only read-only tools.

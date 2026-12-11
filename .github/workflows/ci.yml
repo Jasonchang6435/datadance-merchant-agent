@@ -6,6 +6,17 @@ jobs:
   offline-demo:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: merchant_test
+          POSTGRES_PASSWORD: fixture-owner
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d merchant_test"
+          --health-interval 5s --health-timeout 4s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -14,7 +25,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.lock
-      - run: python -m unittest discover -s tests -v
+      - run: |
+          mkdir -p artifacts
+          python -m unittest discover -s tests -v
+        env:
+          MERCHANT_TEST_OWNER_DSN: postgresql://postgres:fixture-owner@127.0.0.1:${{ job.services.postgres.ports[5432] }}/merchant_test
+          MERCHANT_TEST_APP_DSN: postgresql://merchant_runtime:fixture-runtime@127.0.0.1:${{ job.services.postgres.ports[5432] }}/merchant_test
+          MERCHANT_TEST_LIFECYCLE_ARTIFACT: artifacts/approval-lifecycle.json
       - run: |
           mkdir -p artifacts
           python -m merchant_mvp.cli demo > artifacts/membership-demo.json
