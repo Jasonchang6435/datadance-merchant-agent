@@ -27,6 +27,12 @@ jobs:
         options: >-
           --health-cmd "rabbitmq-diagnostics -q ping"
           --health-interval 5s --health-timeout 4s --health-retries 15
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: neo4j/fixture-graph-password
+        ports:
+          - 7687/tcp
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +70,8 @@ jobs:
           MERCHANT_TEST_RABBIT: amqp://fixture:fixture-rabbit@127.0.0.1:${{ job.services.rabbit.ports[5672] }}/%2F
           MERCHANT_TEST_S3: http://127.0.0.1:9000
           MERCHANT_TEST_INGESTION_ARTIFACT: artifacts/ingestion-example.json
+          MERCHANT_TEST_NEO4J: bolt://127.0.0.1:${{ job.services.neo4j.ports[7687] }}
+          MERCHANT_TEST_GRAPH_ARTIFACT: artifacts/campaign-evidence.json
       - run: |
           mkdir -p artifacts
           python -m merchant_mvp.cli demo > artifacts/membership-demo.json
