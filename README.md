@@ -87,3 +87,16 @@ docker compose down
 
 维护时可执行 `python scripts/extract_sdk.py ../DDC-Market-SDK --check` 校验版本、源码和许可证。
 去掉 --check 只会重建清单中的指定片段。提取器只读取固定 Git 对象，不遍历工作目录。
+
+## P12 · 可选模型筛选
+
+使用宿主机后端时，复制 config/llm.example.toml 为 config/llm.local.toml，权限设为 600。
+本机 Ollama 已安装 qwen3.5:4b 和 bge-m3 时，设置 enabled = true 即可。
+兼容接口需同时支持 /v1/embeddings 和 /v1/chat/completions 的 JSON 输出。使用远程模型时，
+在本机私有文件中填写 HTTPS base_url、model、embedding_model、api_key 和 allow_remote = true。
+启用远程服务会发送 SDK 问题和公开源码片段，可能产生费用。不要在问题中填写钱包凭据。
+此文件默认被 Git 和 Docker 忽略。Compose 不挂载配置，默认仍离线。
+
+只对 0.4.0 有候选证据的知识问题运行。BGE 对候选重排，LLM 只能选择一个已有 ID 或拒答。
+界面显示原文及出处。模型超时或响应不合规会保留词法候选并标明降级。
+编排器仍使用 FakeModel，模型无法发起交易。无候选的查询不会传给模型。

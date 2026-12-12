@@ -7,7 +7,7 @@ export async function callBackend(path: "/agent/fixtures" | "/agent/query", body
       headers: {"Content-Type": "application/json"},
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(body && JSON.parse(body)?.task === "knowledge" ? 65000 : 5000),
     });
     return Response.json(await response.json(), {status: response.status});
   } catch {
