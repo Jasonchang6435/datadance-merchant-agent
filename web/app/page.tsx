@@ -58,9 +58,9 @@ export default function Workbench() {
   return <main>
     <div className="eyebrow">DATADANCE · MERCHANT OPERATIONS</div>
     <h1>商户工作台</h1>
-    <p className="notice">P02 离线演示 · 合成数据 · FakeModel · 不连接真实链或钱包</p>
+    <p className="notice">只读工作台 · 链上诊断使用合成数据 · SDK 0.4.0 引用固定版本源码</p>
     <form onSubmit={submit}>
-      <label>任务<select value={task} onChange={e=>{clear();setTask(e.target.value as typeof task);}}>
+      <label>任务<select value={task} onChange={e=>{clear();setTask(e.target.value as typeof task);setVersion(e.target.value==="knowledge"?"0.4.0":"fixture-v1");}}>
         <option value="diagnose">核对 Membership 交易</option><option value="onboarding">生成 SDK 接入清单</option><option value="knowledge">查询 SDK 知识库</option>
       </select></label>
       {task==="diagnose" ? <>
@@ -70,7 +70,7 @@ export default function Workbench() {
         <label>Chain ID<input type="number" min="1" step="1" required value={chain} onChange={e=>{clear();setChain(Number(e.target.value));}}/></label>
         <label>交易哈希<input required pattern="0x[0-9a-fA-F]{64}" maxLength={66} value={hash} onChange={e=>{clear();setHash(e.target.value);}}/></label>
       </> : <label>SDK 文档版本<select value={version} onChange={e=>{clear();setVersion(e.target.value);}}>
-        <option>fixture-v1</option><option>fixture-v2</option><option>unavailable</option>
+        {task==="knowledge" && <option value="0.4.0">0.4.0 · SDK 源码</option>}<option>fixture-v1</option><option>fixture-v2</option><option>unavailable</option>
       </select></label>}
       {task==="knowledge" && <label>问题<input required maxLength={320} value={question} onChange={e=>{clear();setQuestion(e.target.value);}}/></label>}
       <button disabled={loading || !fixtures}>{loading ? "查询中…" : "运行只读检查"}</button>
@@ -81,7 +81,7 @@ export default function Workbench() {
       {result?.reason && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd><dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
       {result?.checklist && (result.checklist.length ? <><ol>{result.checklist.map(item=><li key={item}>{item}</li>)}</ol><p>来源：<code>{result.source}</code></p></> : <p>该 SDK 版本没有可核验资料。</p>)}
       {result?.evidence?.map(f=><details key={f.id}><summary>{f.id} · {f.observed_at}</summary><code>{f.source}</code><pre>{JSON.stringify(f.detail,null,2)}</pre></details>)}
-      {result?.citations?.map(c=><article key={c.chunk_id}><p>{c.excerpt}</p><code>{c.version} · {c.source}</code></article>)}
+      {result?.citations?.map(c=><article key={c.chunk_id}><pre>{c.excerpt}</pre>{c.source.startsWith("https://github.com/DataDanceChain/DDC-Market-SDK/blob/") ? <a href={c.source} target="_blank" rel="noreferrer">查看 SDK {c.version} 源码 · {c.source.split("/").pop()}</a> : <code>{c.version} · {c.source}</code>}</article>)}
       {result?.status==="insufficient_evidence" && <p>当前版本没有足够的资料。</p>}
       {report?.trace.map((step,i)=><p key={i} className="eyebrow">工具调用：{step.tool} / {step.status}</p>)}
       {!report&&!error&&!loading&&<p>选择场景并运行，查看报告和原始证据。</p>}

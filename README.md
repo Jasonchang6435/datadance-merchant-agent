@@ -77,3 +77,13 @@ docker compose down
 可用 `MERCHANT_WEB_PORT=13000 docker compose up --build --wait` 改宿主端口。FastAPI 只在容器网络可达；Next.js 默认只绑定宿主回环地址。在远程主机运行时，建议通过 SSH 转发访问，不要直接公开没有登录保护的演示。完整 PostgreSQL、检索及异步组件的集成验证仍由项目 CI 启动；默认 Compose 是最小可运行工作台，不会启动生产数据库或写链。
 
 可从 `.env.example` 复制本地 `.env`，用于配置端口及测试网工具。测试网和本地钱包脚本见 [测试网准备](docs/TESTNET-SETUP.md)。工作台仍固定为合成数据；真实测试网检查需单独执行预检命令。
+
+## P11 · SDK 原始证据
+
+在工作台选择「查询 SDK 知识库」及 0.4.0。可试「mintMembership 参数」或「会员总量」。
+内置 11 段固定提交的 Membership、BaseManager 和网络配置源码，来源和行号随结果返回。
+人工检索标签只参与召回。未覆盖整个 SDK，也不能用 SDK 文档推断某笔交易已成功。
+默认交易诊断仍使用合成样本。仓库中的 DDC-Market-SDK.LICENSE 对应这些摘录。
+
+维护时可执行 `python scripts/extract_sdk.py ../DDC-Market-SDK --check` 校验版本、源码和许可证。
+去掉 --check 只会重建清单中的指定片段。提取器只读取固定 Git 对象，不遍历工作目录。
