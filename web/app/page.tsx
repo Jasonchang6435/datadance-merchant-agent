@@ -4,7 +4,7 @@ import type {FormEvent} from "react";
 
 type Fixtures = {chain_id: number; tx_hash: string; scenarios: string[]};
 type Fact = {id: string; source: string; observed_at: string; detail: unknown};
-type Data = {reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
+type Data = {selection?:string;reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
   status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
 type Report = {result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
 const scenarios: Record<string,string> = {behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
@@ -81,6 +81,7 @@ export default function Workbench() {
       {result?.reason && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd><dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
       {result?.checklist && (result.checklist.length ? <><ol>{result.checklist.map(item=><li key={item}>{item}</li>)}</ol><p>来源：<code>{result.source}</code></p></> : <p>该 SDK 版本没有可核验资料。</p>)}
       {result?.evidence?.map(f=><details key={f.id}><summary>{f.id} · {f.observed_at}</summary><code>{f.source}</code><pre>{JSON.stringify(f.detail,null,2)}</pre></details>)}
+      {result?.selection && <p>{result.selection==="embedding_and_llm" ? "模型已按语义筛选源码证据" : "模型不可用，以下为关键词检索结果"}</p>}
       {result?.citations?.map(c=><article key={c.chunk_id}><pre>{c.excerpt}</pre>{c.source.startsWith("https://github.com/DataDanceChain/DDC-Market-SDK/blob/") ? <a href={c.source} target="_blank" rel="noreferrer">查看 SDK {c.version} 源码 · {c.source.split("/").pop()}</a> : <code>{c.version} · {c.source}</code>}</article>)}
       {result?.status==="insufficient_evidence" && <p>当前版本没有足够的资料。</p>}
       {report?.trace.map((step,i)=><p key={i} className="eyebrow">工具调用：{step.tool} / {step.status}</p>)}

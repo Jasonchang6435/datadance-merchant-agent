@@ -1,0 +1,11 @@
+# Copy to config/llm.local.toml. Only SDK 0.4.0 knowledge queries can use this.
+enabled = false
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen3.5:4b"
+embedding_model = "bge-m3:latest"
+timeout_seconds = 35
+# For a remote OpenAI-compatible provider use an HTTPS /v1 base URL,
+# set allow_remote = true and put a dedicated model key ONLY in llm.local.toml.
+# Questions and pinned public excerpts will be sent to that provider.
+allow_remote = false
+api_key = ""

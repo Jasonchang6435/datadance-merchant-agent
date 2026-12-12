@@ -43,7 +43,11 @@ def fixture_retriever() -> Retrieval:
 
 def knowledge(question: str, version: str) -> dict:
     retriever = sdk_retriever() if version == VERSION else fixture_retriever()
-    return retriever.find(question, "demo", version)
+    evidence = retriever.find(question, "demo", version)
+    if version == VERSION:
+        from .model_evidence import select
+        return select(question, evidence)
+    return evidence
 
 def diagnose(chain_id: int, tx_hash: str, scenario: str) -> dict:
     return service(scenario).diagnose(Query(chain_id, tx_hash)).to_dict()

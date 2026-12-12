@@ -1,10 +1,12 @@
 import hashlib
 import unittest
+from unittest.mock import patch
 from merchant_mvp.agent import Inputs, ask
 
 
 class SDKTests(unittest.TestCase):
-    def test_real_sdk_paths(self):
+    @patch("merchant_mvp.model_evidence.select", side_effect=lambda q, result: result)
+    def test_real_sdk_paths(self, _select):
         for query, uid in [("mintMembership 参数", "sdk-mint"), ("会员总量", "sdk-supply"),
                            ("部署会员合约", "sdk-deploy"), ("创建快照", "sdk-snapshot"),
                            ("交易哈希", "sdk-receipt"), ("JsonRpcProvider", "sdk-init")]:
