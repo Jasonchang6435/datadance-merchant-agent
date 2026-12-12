@@ -23,9 +23,10 @@ class ReconciliationTest(unittest.TestCase):
         self.calls.append((url, body))
         if url == d.RPC:
             return {"jsonrpc": "2.0", "id": 1, "result": self.rpc[body["method"]]}
-        if url == d.EXPLORE + "/transaction/of/hash/" + d.TX and body == {}:
+        tx = self.detail["data"]["c_tx_hash"] if self.detail.get("data") else d.TX
+        if url == d.EXPLORE + "/transaction/of/hash/" + tx and body == {}:
             return self.detail
-        if url == d.EXPLORE + "/logs/in/transaction/" + d.TX and body == {"page": 0}:
+        if url == d.EXPLORE + "/logs/in/transaction/" + tx and body == {"page": 0}:
             return self.logs
         raise AssertionError("unexpected request")
 
@@ -78,3 +79,42 @@ class ReconciliationTest(unittest.TestCase):
             raise d.Unavailable("http_403")
         result = d.reconcile(blocked)
         self.assertEqual((result["outcome"], result["reason"]), ("rpc_unavailable", "http_403"))
+
+    def test_failed_receipt_needs_hash_but_not_block_fields(self):
+        self.rpc["eth_getTransactionReceipt"] = {"transactionHash": d.TX, "status": "0x0"}
+        self.assertEqual(d.reconcile(self.send)["outcome"], "receipt_execution_failed")
+        self.assertEqual(len(self.calls), 3)
+        self.rpc["eth_getTransactionReceipt"]["transactionHash"] = d.EVENT_TX
+        self.assertEqual(d.reconcile(self.send)["reason"], "unexpected_rpc_receipt")
+
+    def test_address_mismatch_stops_before_explore(self):
+        self.rpc["eth_getTransactionReceipt"]["contractAddress"] = "0x" + "ff"*20
+        self.assertEqual(d.reconcile(self.send)["outcome"], "deployment_address_mismatch")
+        self.assertEqual(len(self.calls), 3)
+
+    def test_no_logs_is_not_a_complete_match(self):
+        self.rpc["eth_getTransactionReceipt"]["logs"] = []
+        self.logs["data"].update(Rows=[], Total=0)
+        report = d.reconcile(self.send)
+        self.assertEqual(report["outcome"], "deployment_consistent_no_logs")
+        self.assertEqual(len(self.calls), 5)
+        self.assertEqual((report["rpc_token_logs"], report["explore_token_logs"]), (0,0))
+
+    def test_log_difference_is_distinct_from_missing(self):
+        log = self.logs["data"]["Rows"][0]["c_logs"]
+        log["data"] = "0x04"
+        self.assertEqual(d.reconcile(self.send)["reason"], "token_logs_differ")
+        log["address"] = "0x" + "bb"*20
+        self.assertEqual(d.reconcile(self.send)["reason"], "token_logs_missing")
+
+    def test_event_requires_direct_target_and_nonempty_logs(self):
+        r = self.rpc["eth_getTransactionReceipt"]
+        r.update(transactionHash=d.EVENT_TX, to=d.TOKEN, contractAddress=None)
+        self.detail["data"]["c_tx_hash"] = d.EVENT_TX
+        self.assertEqual(d.reconcile(self.send, sample="event")["outcome"], "matched")
+        self.assertEqual(self.calls[2][1]["params"], [d.EVENT_TX])
+        r["logs"] = []
+        self.logs["data"].update(Rows=[], Total=0)
+        self.assertEqual(d.reconcile(self.send, sample="event")["reason"], "token_logs_missing")
+        r["to"] = "0x" + "bb"*20
+        self.assertEqual(d.reconcile(self.send, sample="event")["outcome"], "event_target_mismatch")

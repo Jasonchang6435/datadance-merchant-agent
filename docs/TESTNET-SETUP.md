@@ -45,24 +45,26 @@ python -m merchant_mvp.testnet check-local-key \
 
 也可以用 `--key-file` 显式指定文件路径。该命令不联网，也不签名，只在本机比较推导地址，且拒绝符号链接、非本人文件和其他用户可读文件。后续若需要发送一笔真实测试交易，仍应先核对官方链和部署地址、固定 ABI 与交易参数，并由你在钱包里单独确认。
 
-## 4. P10：对账已部署的 DDCTEST（只读）
+## 4. P10 · DDCTEST 双样本只读对账
 
-独立命令只核对一笔已公开的 DDCTEST 部署交易，不做新部署。不需要账户、私钥、
-Gas 或 .env。固定 DDC-Dev chain ID 44508 / 0xaddc，且必须匹配创世块后才读回执。
-公开测试网配置来自用户对官方仓库和官方 RPC 的复核；回执与 Explore API 响应仍需现场验收。
+默认不连接链。手工运行以下命令才访问已确认的 DDC-Dev 入口
+https://dev-exp-alpha.datadance.co/eth/rpc 和同域 Explore /api/v1。
+客户端使用项目名称标识自身，禁止重定向，单次连接读取超时 25 秒。
+不需要账户、Gas、令牌或 .env。先匹配 chain ID 44508 / 0xaddc 与创世块。
 
 ```bash
-python -m merchant_mvp.ddc_readonly
-# Docker（默认仍不启动这个工具服务）
-docker compose run --rm --build --entrypoint python testnet -m merchant_mvp.ddc_readonly
+python -m merchant_mvp.ddc_readonly --sample deployment
+python -m merchant_mvp.ddc_readonly --sample event
+# 可选 Docker
+docker compose run --rm --build --entrypoint python testnet -m merchant_mvp.ddc_readonly --sample event
 ```
 
-检查交易哈希、成功状态、区块高度，以及属于 DDCTEST 的日志地址、topics、data
-和重复次数。RPC 回执还需匹配合约部署地址；不依赖首页区块高度，不宣称最终确认。
-只接受已识别的 API 响应结构；空结果、访问被拒、字段异常和数据差异各自单列。
-没有日志索引水位时，不把缺失或差异描述为索引落后或最终不一致。
+部署样本（默认）核对 contractAddress；事件样本核对 to。两者均检查哈希、成功状态、
+区块高度、DDCTEST 日志地址、topics、data 及重复次数。部署样本两侧均无目标日志时
+输出 deployment_consistent_no_logs，保留退出码 2。只有非空日志相符才输出 matched 并退出 0。
+哈希匹配且回执状态为 0x0 时立即报告执行失败。有效地址不同单列。
+目标日志缺失与内容差异使用 token_logs_missing 和 token_logs_differ 区分。
+不借用首页高度判断索引进度，不检查最终性，不自动重发。
 
-单元测试使用合成响应，既不证明线上字段完整，也不访问网络。
-云端直接请求 RPC 和 Explore API 目前均返回 403；Explore 网页显示部署成功，
-不等于 API 或 RPC 对账通过。待在团队允许访问的环境执行上述命令；
-仅分享输出的摘要，不采集私有接口、访问令牌或原始日志响应。
+2026-12-12 获准环境复测：部署区块 19272084，双方目标日志各 0 条；
+事件区块 19272211，双方目标日志各 1 条并匹配。离线用例仍使用合成响应。
