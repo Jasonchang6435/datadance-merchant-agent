@@ -62,7 +62,7 @@ def verified_attempts(order, journal):
         if previous and previous["receipt"] is not None and previous["receipt"] != receipt:
             raise ValueError("conflicting_receipts")
         sender, target = (("buyer", "currency") if step == "pay" else ("merchant", "coupon"))
-        if (receipt["chain"] != 31337 or receipt["hash"] != tx
+        if (type(receipt["chain"]) is not int or receipt["chain"] != 31337 or receipt["hash"] != tx
                 or receipt["sender"] != order[sender] or receipt["target"] != order[target]
                 or type(receipt["block"]) is not int or receipt["block"] <= 0
                 or not HEX64.fullmatch(receipt["blockHash"]) or receipt["blockHash"] == ZERO
@@ -70,7 +70,13 @@ def verified_attempts(order, journal):
                 or receipt["logs"] != (expected[step] if receipt["status"] else [])):
             raise ValueError("receipt_mismatch")
         by_hash[tx] = attempt
-    return sorted(by_hash.values(), key=lambda a: a["hash"])
+
+    # Display the canonical sequence, independent of notification order. Pending comes last.
+    def sequence(attempt):
+        receipt = attempt["receipt"]
+        return (receipt is None, receipt["block"] if receipt else 0, attempt["hash"])
+
+    return sorted(by_hash.values(), key=sequence)
 
 
 def reconcile(order, journal):
@@ -84,7 +90,7 @@ def reconcile(order, journal):
     def conflict():
         return report("review_required", "inconsistent_evidence", "暂停处理，人工核对订单与链上原始回执。")
 
-    if order["chain"] != 31337:
+    if type(order["chain"]) is not int or order["chain"] != 31337:
         return conflict()
     try:
         attempts = verified_attempts(order, journal)

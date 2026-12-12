@@ -32,7 +32,8 @@ class CheckoutTests(unittest.TestCase):
         self.review(self.pay)
 
     def test_receipt_binding_and_exact_execution_status(self):
-        for key, value in (("status", False), ("status", 2), ("chain", 1), ("sender", self.order["buyer"]),
+        for key, value in (("status", False), ("status", 2), ("chain", 1), ("chain", 31337.0),
+                           ("sender", self.order["buyer"]),
                            ("target", self.order["currency"]), ("block", self.pay["receipt"]["block"]),
                            ("blockHash", ZERO), ("hash", self.pay["hash"])):
             with self.subTest(field=key, value=value):
@@ -73,7 +74,7 @@ class CheckoutTests(unittest.TestCase):
         journal += [self.burn, self.a["duplicate"], self.pay]
         result = reconcile(self.order, journal)
         self.assertEqual((result["status"], result["reason"]), ("completed", "duplicate_reverted"))
-        self.assertEqual(len(result["attempts"]), 5)
+        self.assertEqual([a["block"] for a in result["attempts"]], [6, 8, 9, 10, 11])
         self.assertEqual(result, reconcile(self.order, list(reversed(journal))))
 
     def test_untrusted_arguments_do_not_select_other_orders_or_supply_receipts(self):
