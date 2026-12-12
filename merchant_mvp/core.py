@@ -126,7 +126,7 @@ class MembershipService:
             origin, holder, token = log.get("from"), log.get("to"), log.get("token_id")
             if (not isinstance(origin, str) or not HEX64.fullmatch(origin)
                     or not isinstance(holder, str) or not HEX64.fullmatch(holder)
-                    or type(token) is not int or not 0 <= token < 2**256):
+                    or type(token) is not int or not 0 < token < 2**256):
                 undecoded = True
                 continue
             if origin.lower() == ZERO and holder.lower() != ZERO:
@@ -146,6 +146,8 @@ class MembershipService:
             return finish("confirmed", "mint_observed", "unknown", "explorer_evidence_unavailable")
         xrow = x.detail
         record = xrow.get("record")
+        if record is not None and xrow.get("stream") != "membership_mint":
+            return finish("confirmed", "mint_observed", "unknown", "unverified_membership_stream")
         if isinstance(record, dict):
             if (record.get("block_number") == block and record.get("block_hash") == block_hash
                     and record.get("contract") == self.network.membership_contract

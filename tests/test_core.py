@@ -48,6 +48,25 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(len(result.evidence), 1)
         self.assertNotIn("logs", result.evidence[0].detail)
 
+    def test_zero_token_cannot_prove_membership(self):
+        receipt = FixturePorts("visible").read(QUERY)
+        receipt.detail["logs"][0]["token_id"] = 0
+        chain, index = Mock(), Mock()
+        chain.read.return_value = receipt
+        result = MembershipService(NETWORK, chain, index).diagnose(QUERY)
+        self.assertEqual((result.membership_status, result.explorer_status), ("unknown", "not_checked"))
+        index.snapshot.assert_not_called()
+
+    def test_existing_record_requires_membership_stream(self):
+        for stream in (None, "token_transfers"):
+            snapshot = FixturePorts("visible").snapshot(QUERY)
+            snapshot.detail["stream"] = stream
+            index = Mock()
+            index.snapshot.return_value = snapshot
+            result = MembershipService(NETWORK, FixturePorts("visible"), index).diagnose(QUERY)
+            self.assertEqual((result.membership_status, result.explorer_status), ("mint_observed", "unknown"))
+            self.assertEqual(result.reason, "unverified_membership_stream")
+
     def test_chain_validation(self):
         for value in (0, -1, True, "31337"):
             with self.subTest(value=value), self.assertRaises(ValueError):
