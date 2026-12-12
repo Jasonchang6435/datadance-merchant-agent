@@ -59,4 +59,4 @@ def agent_fixtures():
 @app.post("/agent/query")
 def agent_query(req: Inputs):
     report = ask(req)
-    return _wire_evidence(report) if req.task == "diagnose" else report
+    return _wire_evidence(report) if req.task in ("chat", "diagnose") else report

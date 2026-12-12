@@ -6,6 +6,7 @@ from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import planner as local_planner
 from .checkout import SCENES, inspect_checkout
 from .core import Query, onboarding
 from .fixtures import SCENARIOS, FixturePorts, service
@@ -16,7 +17,8 @@ BUDGET = 6
 
 class Inputs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    task: Literal["onboarding", "diagnose", "knowledge", "checkout"]
+    task: Literal["onboarding", "diagnose", "knowledge", "checkout", "chat"]
+    checkout_scenario: str = Field(default="paid", max_length=40)
     order_id: str = Field(default="", max_length=64)
     version: str = Field(default="fixture-v1", max_length=80)
     question: str = Field(default="", max_length=320)
@@ -72,13 +74,19 @@ class State(TypedDict, total=False):
     result: dict
     error: str
 
+def bound_plan(req: Inputs) -> dict:
+    """Only trusted request fields can reach a tool, regardless of who selected it."""
+    keys = {"checkout": ("chain_id", "order_id", "scenario"),
+            "onboarding": ("version",), "knowledge": ("question", "version"),
+            "diagnose": ("chain_id", "tx_hash", "scenario")}[req.task]
+    return {"name": req.task, "args": {key: getattr(req, key) for key in keys}}
+
+
 class FakeModel:
-    """Deterministic planner; no credentials, remote model, or chat history."""
+    """Deterministic planner for the original explicit task mode."""
     def __call__(self, req: Inputs) -> dict:
-        keys = {"checkout": ("chain_id", "order_id", "scenario"),
-                "onboarding": ("version",), "knowledge": ("question","version"),
-                "diagnose": ("chain_id","tx_hash","scenario")}[req.task]
-        return {"name": req.task, "args": {key: getattr(req, key) for key in keys}}
+        return bound_plan(req)
+
 
 def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
     planner = FakeModel() if planner is None else planner
@@ -100,7 +108,7 @@ def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
         # Planner cannot change operation, tenant scope (P02 has none), or input identifiers.
         if not isinstance(name, str) or name != request.task or name not in tools:
             return {"error": "tool_not_allowed"}
-        if not isinstance(args, dict) or args != FakeModel()(request)["args"]:
+        if not isinstance(args, dict) or args != bound_plan(request)["args"]:
             return {"error": "scope_mismatch"}
         trace = [*s["trace"], {"tool": name, "status": "attempted"}]
         update: State = {"calls": s["calls"] + 1, "trace": trace}
@@ -124,13 +132,40 @@ def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
     return graph.compile()
 
 GRAPH = build_graph()
+READ_GRAPH = build_graph(bound_plan)
+
+
+def chat(request: Inputs) -> dict:
+    choice = local_planner.decide(request.question)
+    tool = choice["decision"]
+    report = {"mode": "fixture", "planner": "local_llm" if "model" in choice else "local_guard",
+              **choice, "trace": [], "tool_calls": 0, "result": None, "error": None}
+    if tool in local_planner.READS:
+        if (tool == "checkout" and not request.order_id) or (tool == "diagnose" and not request.tx_hash):
+            report["decision"] = "missing_context"
+        else:
+            scenario = request.checkout_scenario if tool == "checkout" else request.scenario
+            scoped = request.model_copy(update={"task": tool, "scenario": scenario})
+            state = READ_GRAPH.invoke({"request": scoped, "calls": 0, "trace": []},
+                                      {"recursion_limit": 2 * BUDGET + 4})
+            report.update(trace=state["trace"], tool_calls=state["calls"],
+                          result=state.get("result"), error=state.get("error"))
+            if report["result"] is not None:
+                report["answer"] = local_planner.answer(tool, report["result"])
+                return report
+    reason = report["error"] or report["decision"]
+    report["answer"] = local_planner.MESSAGES.get(reason, "无法核实，未生成业务结论。")
+    return report
+
 
 def ask(request: Inputs, graph=GRAPH) -> dict[str, Any]:
+    if request.task == "chat":
+        return chat(request)
     state = graph.invoke({"request": request, "calls": 0, "trace": []}, {"recursion_limit": 2 * BUDGET + 4})
     return {"mode": "fixture", "planner": "fake_model", "trace": state["trace"],
             "tool_calls": state["calls"], "result": state.get("result"), "error": state.get("error")}
 
 def demo_cases() -> dict:
     from .fixtures import QUERY
-    return {"chain_id": QUERY.chain_id, "tx_hash": QUERY.tx_hash, "scenarios": list(SCENARIOS),
+    return {"local_planner": local_planner.enabled(), "chain_id": QUERY.chain_id, "tx_hash": QUERY.tx_hash, "scenarios": list(SCENARIOS),
             "checkout": {"order_id": "local-checkout-1", "scenarios": SCENES}}
