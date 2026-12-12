@@ -6,6 +6,8 @@ import tomllib
 
 import httpx
 
+from . import telemetry
+
 CONFIG = Path(__file__).resolve().parents[1] / "config/planner.local.toml"
 URL = "http://127.0.0.1:11434/api/chat"
 READS = ("checkout", "diagnose", "knowledge", "onboarding")
@@ -56,6 +58,20 @@ def select_tool(question):
         "options": {"temperature": 0, "num_predict": 48},
         "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": question}],
     }
+    with telemetry.observation("ollama.intent", "generation", model=cfg["model"]) as span:
+        data = _generate(cfg, payload)
+        choice = json.loads(data["message"]["content"])
+        if not isinstance(choice, dict) or set(choice) != {"tool"} or choice["tool"] not in LABELS:
+            raise ValueError("invalid_decision")
+        decision = LABELS[choice["tool"]]
+        span["output"] = {"decision": decision}
+        counts = {k: data.get(v) for k, v in (("input", "prompt_eval_count"), ("output", "eval_count"))}
+        if all(type(n) is int and n >= 0 for n in counts.values()):
+            span["usage_details"] = counts
+        return {"decision": decision, "model": cfg["model"]}
+
+
+def _generate(cfg, payload):
     with httpx.Client(timeout=cfg["timeout_seconds"], trust_env=False, follow_redirects=False) as client:
         with client.stream("POST", URL, json=payload) as response:
             response.raise_for_status()
@@ -68,10 +84,7 @@ def select_tool(question):
     if (data["done"] is not True or data["done_reason"] != "stop" or data["model"] != cfg["model"]
             or data["message"]["role"] != "assistant" or data["message"].get("tool_calls")):
         raise ValueError("incomplete_response")
-    choice = json.loads(data["message"]["content"])
-    if not isinstance(choice, dict) or set(choice) != {"tool"} or choice["tool"] not in LABELS:
-        raise ValueError("invalid_decision")
-    return {"decision": LABELS[choice["tool"]], "model": cfg["model"]}
+    return data
 
 
 def decide(question):

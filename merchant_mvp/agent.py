@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import planner as local_planner
+from . import telemetry
 from .checkout import SCENES, inspect_checkout
 from .core import Query, onboarding
 from .fixtures import SCENARIOS, FixturePorts, service
@@ -113,7 +114,9 @@ def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
         trace = [*s["trace"], {"tool": name, "status": "attempted"}]
         update: State = {"calls": s["calls"] + 1, "trace": trace}
         try:
-            update["result"] = tools[name].invoke(args)
+            with telemetry.observation("merchant." + name, "tool") as span:
+                update["result"] = tools[name].invoke(args)
+                span["output"] = {"completed": True}
             trace[-1]["status"] = "ok"
         except (ValueError, ValidationError):
             update["error"] = "invalid_tool_input"
@@ -137,6 +140,8 @@ READ_GRAPH = build_graph(bound_plan)
 
 def chat(request: Inputs) -> dict:
     choice = local_planner.decide(request.question)
+    with telemetry.observation("merchant.routing", "guardrail") as span:
+        span["output"] = {"decision": choice["decision"], "overridden": "model_decision" in choice}
     tool = choice["decision"]
     report = {"mode": "fixture", "planner": "local_llm" if "model" in choice else "local_guard",
               **choice, "trace": [], "tool_calls": 0, "result": None, "error": None}
@@ -159,8 +164,13 @@ def chat(request: Inputs) -> dict:
 
 
 def ask(request: Inputs, graph=GRAPH) -> dict[str, Any]:
-    if request.task == "chat":
-        return chat(request)
+    with telemetry.request_trace(request.task) as trace:
+        report = chat(request) if request.task == "chat" else _explicit(request, graph)
+        trace["report"] = report
+    return report
+
+
+def _explicit(request, graph):
     state = graph.invoke({"request": request, "calls": 0, "trace": []}, {"recursion_limit": 2 * BUDGET + 4})
     return {"mode": "fixture", "planner": "fake_model", "trace": state["trace"],
             "tool_calls": state["calls"], "result": state.get("result"), "error": state.get("error")}
