@@ -6,6 +6,7 @@ from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .checkout import SCENES, inspect_checkout
 from .core import Query, onboarding
 from .fixtures import SCENARIOS, FixturePorts, service
 from .retrieval import Retrieval, StaticSearch, corpus
@@ -15,7 +16,8 @@ BUDGET = 6
 
 class Inputs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    task: Literal["onboarding", "diagnose", "knowledge"]
+    task: Literal["onboarding", "diagnose", "knowledge", "checkout"]
+    order_id: str = Field(default="", max_length=64)
     version: str = Field(default="fixture-v1", max_length=80)
     question: str = Field(default="", max_length=320)
     chain_id: int = Field(default=31337, gt=0, le=2**53-1)
@@ -26,6 +28,12 @@ class DiagnoseArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     chain_id: int = Field(gt=0, le=2**53-1)
     tx_hash: str = Field(pattern=r"^0x[0-9a-fA-F]{64}$")
+    scenario: str
+
+class CheckoutArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    chain_id: int
+    order_id: str = Field(min_length=1, max_length=64)
     scenario: str
 
 class OnboardArgs(BaseModel):
@@ -50,6 +58,7 @@ def checklist(version: str) -> dict:
     return onboarding(version, FixturePorts("behind"))
 
 TOOLS = {
+    "checkout": StructuredTool.from_function(inspect_checkout, name="checkout", description="Inspect local payment and redemption receipts without retrying.", args_schema=CheckoutArgs),
     "knowledge": StructuredTool.from_function(knowledge, name="knowledge", description="Find citeable versioned fixture SDK evidence.", args_schema=KnowledgeArgs),
     "diagnose": StructuredTool.from_function(diagnose, name="diagnose", description="Read fixture chain receipt and Explorer evidence.", args_schema=DiagnoseArgs),
     "onboarding": StructuredTool.from_function(checklist, name="onboarding", description="Read version-specific synthetic onboarding checklist.", args_schema=OnboardArgs),
@@ -66,7 +75,8 @@ class State(TypedDict, total=False):
 class FakeModel:
     """Deterministic planner; no credentials, remote model, or chat history."""
     def __call__(self, req: Inputs) -> dict:
-        keys = {"onboarding": ("version",), "knowledge": ("question","version"),
+        keys = {"checkout": ("chain_id", "order_id", "scenario"),
+                "onboarding": ("version",), "knowledge": ("question","version"),
                 "diagnose": ("chain_id","tx_hash","scenario")}[req.task]
         return {"name": req.task, "args": {key: getattr(req, key) for key in keys}}
 
@@ -122,4 +132,5 @@ def ask(request: Inputs, graph=GRAPH) -> dict[str, Any]:
 
 def demo_cases() -> dict:
     from .fixtures import QUERY
-    return {"chain_id": QUERY.chain_id, "tx_hash": QUERY.tx_hash, "scenarios": list(SCENARIOS)}
+    return {"chain_id": QUERY.chain_id, "tx_hash": QUERY.tx_hash, "scenarios": list(SCENARIOS),
+            "checkout": {"order_id": "local-checkout-1", "scenarios": SCENES}}

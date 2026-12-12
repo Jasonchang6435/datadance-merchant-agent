@@ -22,7 +22,7 @@ FILES = [
 ]
 
 
-def capture(sdk, seed, out):
+def capture(sdk, seed, out, *, faults=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for path in FILES:
@@ -31,10 +31,14 @@ def capture(sdk, seed, out):
         digest = hashlib.sha256((root / "src/abi/Membership.json").read_bytes()).hexdigest()
         if digest != "71664fc14d0c34a6317e2c7b51bea4964c5f9f14d52b8e023c2f5bf6c549c305":
             raise ValueError("Review the Membership artifact and event decoder before recapturing")
+        nft_digest = hashlib.sha256((root / "src/abi/DDCNFT.json").read_bytes()).hexdigest()
+        if nft_digest != "e2e6433f54e8688007d09dc1c59e3856aff0f2b26a68161b8cea44e995238db8":
+            raise ValueError("Review the DDCNFT artifact before recapturing")
         (root / "package.json").write_text('{"type":"module"}')
         for parent in (Path("."), SIM):
             (root / parent / "node_modules").symlink_to((sdk / parent / "node_modules").resolve(strict=True))
-        shutil.copyfile(ROOT / "bdd/capture.mjs", root / "capture.mjs")
+        script = "faults.mjs" if faults else "capture.mjs"
+        shutil.copyfile(ROOT / "bdd" / script, root / "capture.mjs")
         subprocess.run(["node", "capture.mjs", seed, out], cwd=root, check=True,
                        env={"PATH": os.environ["PATH"], "HOME": tmp})
 
