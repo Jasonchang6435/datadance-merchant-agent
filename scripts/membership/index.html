@@ -6,10 +6,14 @@
 <h1>Membership 合约验证</h1>
 <p>仅使用专用测试账户。两笔交易的转账金额均为 0，费用由 MetaMask 当前账户支付。请在插件中核对网络、金额和费用上限，超出预算时拒绝。</p>
 <section><h2>连接测试钱包</h2>
+<button id="network">切换到 DDC-Dev</button>
 <button id="connect">连接 MetaMask</button><p id="account">尚未连接</p>
 <label>两笔交易的 Gas 总预算（原生测试币，18 位小数）
 <input id="budget" type="text" inputmode="decimal" placeholder="请填写上限" autocomplete="off"></label>
-<p id="quote"></p></section>
+<p id="quote"></p>
+<details><summary>找不到网络或余额不足？</summary>
+<p>链 ID 44508 · RPC https://dev-exp-alpha.datadance.co/eth/rpc</p>
+<p>请使用团队提供的 DDC-Dev 测试网配置和原生测试币。不要转入主网资产。预算限制两笔费用之和，最终费用请在钱包中核对。</p></details></section>
 <section><h2>01　部署 DATM</h2>
 <p>DataDance Agent Test Membership · 部署者为所有者</p>
 <button id="deploy" disabled>在 MetaMask 确认部署</button><p id="deployed"></p>
@@ -17,10 +21,11 @@
 <p>Token ID 1 · 合成身份，无真实客户资料。验证合约字节码和所有者后才能发放。</p>
 <button id="mint" disabled>在 MetaMask 确认 mint</button><p id="minted"></p></section>
 <section><h2>核验结果</h2><p role="status" id="status">检测钱包中…</p>
+<p id="comparison" aria-live="polite"></p>
 <button id="refresh" disabled>只读刷新回执</button>
 <details><summary>从已有交易恢复</summary><p>若钱包已提交但页面没收到哈希，请从 MetaMask 活动中复制交易哈希。请勿重复发送。</p>
 <label>部署交易哈希<input id="deployHash" autocomplete="off"></label>
 <label>Mint 交易哈希（可选）<input id="mintHash" autocomplete="off"></label>
 <button id="recover" disabled>读取并核验已有交易</button></details></section>
-<footer>SDK 0.4.0 · 38cc6ac5 · 页面只在本机保存公开交易哈希与预算。不会索取助记词或私钥。</footer>
+<footer>SDK 0.4.0 · 38cc6ac5 · 页面只在本机保存公开交易哈希与预算。两笔完成后，自动用交易哈希向 DDC-Dev RPC 和 Explore 做只读核验。不会索取助记词或私钥。</footer>
 </main></body></html>

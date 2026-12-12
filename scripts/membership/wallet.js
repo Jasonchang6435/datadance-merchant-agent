@@ -12,7 +12,7 @@ function status(text, error=false) {
   $("status").className = error ? "error" : "";
 }
 function lock() {
-  for (const id of ["mint","deploy","refresh","recover","connect","budget"]) $(id).disabled = true;
+  for (const id of ["mint","deploy","refresh","recover","connect","budget","network"]) $(id).disabled = true;
 }
 function changed() {
   if (!account) return;
@@ -21,8 +21,8 @@ function changed() {
   status("账户或网络已变动，请重新加载页面。", true);
 }
 function save() { localStorage.setItem(key, JSON.stringify(state)); }
-function budget() {
-  const raw = $("budget").value.trim();
+function budget(input = $("budget").value) {
+  const raw = input.trim();
   check(/^[0-9]{1,12}(\.[0-9]{1,18})?$/.test(raw), "请先填写 Gas 总预算。");
   const [whole, frac=""] = raw.split(".");
   return BigInt(whole + frac.padEnd(18,"0"));
@@ -46,8 +46,29 @@ async function receipt(hash, data, to) {
   check(block?.hash === r.blockHash, "回执区块无法核验。");
   return {r, fee:BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice ?? tx.gasPrice)};
 }
+async function comparePair() {
+  const label = $("comparison");
+  label.textContent = "已发放，正在独立核对 DDC-Dev 与 Explore。无需再次签名。";
+  try {
+    const response = await fetch("/verify", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({deploy:state.deploy, mint:state.mint}),
+      signal:AbortSignal.timeout(120000)
+    });
+    check(response.ok, "unavailable");
+    const report = await response.json();
+    if (invalidated) return;
+    label.textContent = report.outcome === "matched" ?
+      "双源核验通过。部署区块 " + report.deploy_block + "，发放区块 " + report.mint_block +
+      "，匹配会员事件 " + report.mint_logs + " 条。尚未检查最终性。" :
+      "双源核验待确认（" + report.stage + " / " + report.reason + "）。请只读刷新，不要重发。";
+  } catch {
+    label.textContent = "暂时无法核对两侧数据。可稍后只读刷新，不要重发。";
+  }
+}
 async function inspect() {
   ready = null;
+  $("comparison").textContent = "";
   await identity();
   const price = BigInt(await rpc("eth_gasPrice"));
   const balance = BigInt(await rpc("eth_getBalance",account,"latest"));
@@ -73,7 +94,8 @@ async function inspect() {
       const events = mint.r.logs.filter(log => !log.removed && log.address.toLowerCase() === address &&
         log.data === "0x" && JSON.stringify(log.topics) === JSON.stringify(spec.topics));
       check(events.length === 1 && supply === 1n && await read(spec.holder) === spec.topics[2], "事件或会员状态不符。");
-      status("部署、所有者、Transfer 事件和持有人均已核验。两笔实际费用 " + units(spent+mint.fee) + "。尚未核验 Explore 和最终性。");
+      status("部署、所有者、Transfer 事件和持有人均已核验。两笔实际费用 " + units(spent+mint.fee) + "。");
+      await comparePair();
       return;
     }
     check(supply === 0n, "已有会员，请从已有交易恢复，禁止重复发放。");
@@ -91,6 +113,9 @@ async function send(action) {
   await inspect();
   check(ready?.action === action && budget() >= ready.ceiling, "超出预算或流程状态已变化。");
   await identity();
+  if (state.deploy && state.budget) {
+    check(budget() <= budget(state.budget), "不可提高部署时确认的预算。");
+  }
   state.budget = $("budget").value;
   state.pending = action;
   save();
@@ -105,7 +130,13 @@ async function send(action) {
   state[action] = hash.toLowerCase();
   delete state.pending;
   save();
-  await inspect();
+  $(action === "deploy" ? "deployed" : "minted").textContent = state[action];
+  status("交易已提交，等待回执。请勿重发。");
+  for (let attempt = 0; attempt < 10 && !invalidated; attempt++) {
+    if (await rpc("eth_getTransactionReceipt",state[action])) break;
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  if (!invalidated) await inspect();
 }
 async function run(fn) {
   if (busy || invalidated) return;
@@ -119,6 +150,7 @@ async function run(fn) {
   } finally {
     busy = false;
     if (!invalidated) {
+      $("network").disabled = false;
       $("connect").disabled = !!account;
       $("refresh").disabled = $("recover").disabled = !account;
       $("budget").disabled = !!state?.deploy && !!state?.budget;
@@ -136,6 +168,16 @@ window.addEventListener("eip6963:announceProvider", event => {
 });
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 if (!provider) status("请在已安装并启用 MetaMask 的 Chrome 中打开。");
+$("network").onclick = () => run(async () => {
+  check(provider,"未检测到 MetaMask 插件。");
+  try {
+    await rpc("wallet_switchEthereumChain",{chainId:"0xaddc"});
+  } catch (e) {
+    if (e.code === 4902) throw new Error("尚未添加 DDC-Dev。请按团队配置在 MetaMask 中添加链 ID 44508 的网络。");
+    throw e;
+  }
+  if (!invalidated) status("请连接测试账户，页面将继续核对创世块。");
+});
 $("connect").onclick = () => run(async () => {
   check(provider,"未检测到 MetaMask 插件。");
   spec = await (await fetch("/plan.json")).json();
