@@ -22,6 +22,8 @@ def verify(ctx, response, decision, evidence):
            "raw": report.get("model_decision", report["decision"]), "decision": report["decision"],
            "model": report.get("model"), "calls": report["tool_calls"], "ms": ms,
            "answer": report["answer"], "passed": False}
+    if report.get("langfuse_trace_id"):
+        row["trace_id"] = report["langfuse_trace_id"]
     ctx.results.append(row)
     assert report["planner"] == "local_llm" and row["model"] == "qwen3.5:4b", row
     assert report["decision"] == decision and report["error"] is None, row

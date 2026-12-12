@@ -89,3 +89,7 @@ docker compose down
 ## P17 本机模型问答
 
 [启用说明和真实模型 BDD](docs/P17-LOCAL-PLANNER.md)介绍如何使用本机 qwen3.5:4b 选择只读工具、核对答案与原始证据。默认关闭。
+
+## Langfuse 追踪与 BDD 评分
+
+按[接入说明](docs/LANGFUSE.md)启用可选服务端追踪，复用已有 demo 配置。在工作台查看 Trace ID，区分模型原始选择、应用改判和真实工具调用。默认关闭。

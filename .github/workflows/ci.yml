@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.lock -r requirements-bdd.lock
+      - run: python -m pip install -r requirements.lock -r requirements-bdd.lock -r requirements-langfuse.lock
       - name: Start fixture S3
         run: |
           docker volume create fixture-s3-data

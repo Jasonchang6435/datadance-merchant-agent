@@ -8,7 +8,7 @@ type Data = {order_id?: string; next_step?: string; resend_allowed?: boolean;
   attempts?: {step:string; block:number|null; tx_hash:string; status:0|1|null}[];
   reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
   status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
-type Report = {planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
+type Report = {langfuse_trace_id?:string; langfuse_url?:string; planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
 const scenarios: Record<string,string> = {behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
 
 const checkoutStates: Record<string,string> = {
@@ -137,6 +137,9 @@ export default function Workbench() {
       {result?.citations?.map(c=><article key={c.chunk_id}><p>{c.excerpt}</p><code>{c.version} · {c.source}</code></article>)}
       {result?.status==="insufficient_evidence" && <p>当前版本没有足够的资料。</p>}
       {report?.trace.map((step,i)=><p key={i} className="eyebrow">工具调用：{step.tool} / {step.status}</p>)}
+      {report?.langfuse_trace_id && <p>Langfuse Trace ID {report.langfuse_url
+        ? <a href={report.langfuse_url} target="_blank" rel="noreferrer" className="eyebrow">{report.langfuse_trace_id}</a>
+        : <code>{report.langfuse_trace_id}</code>}</p>}
       {!report&&!error&&!loading&&<p>选择场景并运行，查看报告和原始证据。</p>}
     </section>
   </main>;
