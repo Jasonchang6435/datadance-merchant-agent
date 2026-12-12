@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .core import Query, onboarding
+from .sdk import VERSION, sdk_retriever
 from .fixtures import SCENARIOS, FixturePorts, service
 from .retrieval import Retrieval, StaticSearch, corpus
 from functools import lru_cache
@@ -41,7 +42,8 @@ def fixture_retriever() -> Retrieval:
     return Retrieval(docs,StaticSearch(docs),StaticSearch(docs,dense=True))
 
 def knowledge(question: str, version: str) -> dict:
-    return fixture_retriever().find(question,"demo",version)
+    retriever = sdk_retriever() if version == VERSION else fixture_retriever()
+    return retriever.find(question, "demo", version)
 
 def diagnose(chain_id: int, tx_hash: str, scenario: str) -> dict:
     return service(scenario).diagnose(Query(chain_id, tx_hash)).to_dict()
@@ -50,7 +52,7 @@ def checklist(version: str) -> dict:
     return onboarding(version, FixturePorts("behind"))
 
 TOOLS = {
-    "knowledge": StructuredTool.from_function(knowledge, name="knowledge", description="Find citeable versioned fixture SDK evidence.", args_schema=KnowledgeArgs),
+    "knowledge": StructuredTool.from_function(knowledge, name="knowledge", description="Find citeable versioned SDK evidence.", args_schema=KnowledgeArgs),
     "diagnose": StructuredTool.from_function(diagnose, name="diagnose", description="Read fixture chain receipt and Explorer evidence.", args_schema=DiagnoseArgs),
     "onboarding": StructuredTool.from_function(checklist, name="onboarding", description="Read version-specific synthetic onboarding checklist.", args_schema=OnboardArgs),
 }
@@ -117,7 +119,8 @@ GRAPH = build_graph()
 
 def ask(request: Inputs, graph=GRAPH) -> dict[str, Any]:
     state = graph.invoke({"request": request, "calls": 0, "trace": []}, {"recursion_limit": 2 * BUDGET + 4})
-    return {"mode": "fixture", "planner": "fake_model", "trace": state["trace"],
+    source = "sdk_source" if request.task == "knowledge" and request.version == VERSION else "fixture"
+    return {"mode": source, "planner": "fake_model", "trace": state["trace"],
             "tool_calls": state["calls"], "result": state.get("result"), "error": state.get("error")}
 
 def demo_cases() -> dict:
