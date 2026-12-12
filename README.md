@@ -92,4 +92,4 @@ docker compose down
 
 ## Langfuse 追踪与 BDD 评分
 
-按[接入说明](docs/LANGFUSE.md)启用可选服务端追踪，复用已有 demo 配置。在工作台查看 Trace ID，区分模型原始选择、应用改判和真实工具调用。默认关闭。
+按[接入说明](docs/LANGFUSE.md)启用可选服务端追踪，使用本机自托管 Langfuse OSS。在工作台查看 Trace ID，区分模型原始选择、应用改判和真实工具调用。默认关闭。

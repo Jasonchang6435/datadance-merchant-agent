@@ -1,25 +1,30 @@
-# 商户 Agent 的 Langfuse 追踪
+# 本机 Langfuse OSS 追踪
 
-本阶段基于 P17，在 Python 端手动记录模型和只读工具的实际调用，复用课程仓库 langfuse-test 的项目配置。仅开启服务端追踪。默认关闭，原本的本地模型开关独立生效。
+商户 Agent 使用 [Langfuse 开源核心](https://langfuse.com/handbook/chapters/open-source) 的追踪和评分功能。自托管服务和本机 Ollama 分别启动。默认运行 Agent 时不启用追踪。启用后仅接受 http://127.0.0.1:19300，原课程 demo 的云端配置会被拒绝。已有云端数据不会迁移或删除。
 
-## 本机启动
+## 启动
 
-先按 [P17](P17-LOCAL-PLANNER.md) 安装原有依赖并启用本机模型。下列命令在同一虚拟环境的仓库根目录执行。
+在仓库根目录使用已激活的 Python 3.12 虚拟环境，先按 [P17](P17-LOCAL-PLANNER.md) 启用本机模型并构建工作台。需要 Docker Compose v2 和 curl。首次启动需要下载镜像，已有对应摘要的镜像可复用。
 
 ```bash
 python -m pip install -r requirements.lock -r requirements-bdd.lock -r requirements-langfuse.lock
-export MERCHANT_LANGFUSE_ENV_FILE="$HOME/Documents/work/ai-agent-course-code/langfuse-test/.env"
-export MERCHANT_LANGFUSE_ENABLED=1
-python -m uvicorn merchant_mvp.api:app --host 127.0.0.1 --port 19281
+bash scripts/langfuse-local.sh up
+bash scripts/langfuse-local.sh api
 ```
 
-另开终端，在构建过工作台的同一仓库运行以下命令。
+另开终端启动工作台。
 
 ```bash
-MERCHANT_API_ORIGIN=http://127.0.0.1:19281 node web/node_modules/next/dist/bin/next start web --hostname 127.0.0.1 --port 19282
+MERCHANT_API_ORIGIN=http://127.0.0.1:19281 NEXT_TELEMETRY_DISABLED=1 node web/node_modules/next/dist/bin/next start web --hostname 127.0.0.1 --port 19282
 ```
 
-如需可点击的链接，在启动 API 前将 MERCHANT_LANGFUSE_PROJECT_ID 设为 Langfuse 项目页面 URL 中的项目 ID。未配置时只展示 Trace ID。项目 ID 不用于鉴权。若未指定文件，服务读取进程中的 LANGFUSE_PUBLIC_KEY、LANGFUSE_SECRET_KEY、LANGFUSE_BASE_URL。仅允许 https://jp.cloud.langfuse.com。文件按每行一项的 KEY=value 形式读取，只解析这三个键，不展开变量。不要将整个 demo 环境导入 shell 或放入前端、镜像和 Git。容器需要显式传入配置，Compose 默认不注入。重启后配置生效。取消 MERCHANT_LANGFUSE_ENABLED 并重启 API 即可关闭。
+打开[本机控制台](http://127.0.0.1:19300)，用 secrets/langfuse/login.txt 中的初始凭据登录。回到[工作台](http://127.0.0.1:19282)运行一次自然语言问答，点击结果中的 Trace ID。启动脚本在子进程中关闭 LangSmith 追踪并跳过回环代理。API 只读 agent.env 的地址、公钥和项目密钥，不需要管理员密码。关闭追踪时，停止 API 并按 P17 默认配置重新启动。
+
+## 数据和凭据
+
+- compose.langfuse.yaml 使用独立的 merchant-langfuse-oss 项目，镜像按摘要固定。本次验证的 Langfuse Web 和 Worker 为 3.225.7。只有 Web 发布回环端口。PostgreSQL、ClickHouse、MinIO、Valkey 和 Worker 只接入内部网络。Web 同时接入普通桥接网络以允许本机访问。关闭产品遥测和开放注册。仅用于本机开发。
+- 首次启动生成 secrets/langfuse 下的 stack.env、agent.env、login.txt，权限为 0600。不要分享文件内容或包含已展开环境变量的 Compose 输出。备份时同时保护凭据和数据卷。不同工作树共用同一 Docker 项目，切换前需恢复对应文件，脚本不会覆盖已有凭据。
+- 运行 bash scripts/langfuse-local.sh stop 可停止追踪服务并保留数据卷。用 up 重新启动。停止工作台和 API 分别在对应终端使用 Ctrl+C。
 
 ## 查看追踪
 
@@ -34,13 +39,14 @@ MERCHANT_API_ORIGIN=http://127.0.0.1:19281 node web/node_modules/next/dist/bin/n
 
 ## 真实本机模型 BDD 与分数
 
-在已设置上述服务端环境变量的终端中运行。评分进程直接调用 TestClient，避免向外部提供的任意 Trace ID 写入分数。CI 只跑离线测试，测试中不使用云端密钥。
+在已激活虚拟环境的终端执行。评分只使用本进程的 TestClient 和合成案例，CI 不依赖本机模型和追踪服务。
 
 ```bash
-python -m behave evaluations/chat -D langfuse_scores=true --format progress --no-capture
-python -m merchant_mvp.verify_langfuse
+bash scripts/langfuse-local.sh evaluate
+# 只回查已有报告，不产生新追踪
+bash scripts/langfuse-local.sh verify
 ```
 
-每个自然语言案例的原始选择与预期对比得到 merchant.intent_match，整个案例是否通过得到 merchant.bdd_pass。显式工具对照请求有独立追踪，不重复评分。此阶段写入 Trace 和 Score，未修改课程 demo 的 Dataset 或 Experiment。测试集及指标解释见 P17 文档。
+每个自然语言案例的原始选择与预期对比得到 merchant.intent_match，整个案例是否通过得到 merchant.bdd_pass。显式工具对照请求有独立追踪，不重复评分。测试集及指标解释见 P17 文档。
 
-本地 artifacts/chat-report.json 含合成问答原文与评分依据，后续运行会覆盖它。回查只按该报告里的 ID 读取 Observations 和 Scores，检查父子关系、工具、模型、token 用量、答案摘要与两项分数。云端需要一定的入库时间，回查失败可单独重跑校验命令，避免重复生成追踪。
+本地 artifacts/chat-report.json 含合成问答原文与评分依据，后续运行会覆盖它。回查只按该报告里的 ID 从自托管服务的 Trace 详情接口读取 Observations 和 Scores，检查父子关系、工具、模型、token 用量、答案摘要与两项分数。本机 Worker 异步入库，回查失败可单独重跑校验命令，避免重复生成追踪。
