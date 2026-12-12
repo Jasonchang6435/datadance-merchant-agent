@@ -11,8 +11,16 @@ def check_case(client, row):
     trace_id = row.get("trace_id", "")
     if not re.fullmatch("[a-f0-9]{32}", trace_id):
         raise ValueError("Run the scored local chat evaluation first")
-    spans = client.api.observations.get_many(
-        trace_id=trace_id, fields="core,basic,io,model,usage,metrics").data
+    # The pinned self-hosted release exposes observations and scores on trace detail.
+    try:
+        trace = client.api.trace.get(trace_id)
+    except Exception as error:
+        if getattr(error, "status_code", None) == 404:
+            return False  # Worker ingestion may still be pending.
+        raise
+    if trace.id != trace_id:
+        return False
+    spans = trace.observations
     by_name = {s.name: s for s in spans}
     required = {"merchant.query", "merchant.routing", "ollama.intent"}
     if row["calls"]:
@@ -27,15 +35,17 @@ def check_case(client, row):
         return False
     generation = by_name["ollama.intent"]
     if (generation.model != row["model"] or not generation.usage_details
-            or json.loads(generation.output)["decision"] != row["raw"]
-            or json.loads(root.output)["decision"] != row["decision"]
-            or json.loads(root.output)["tool_calls"] != row["calls"]):
+            or generation.output["decision"] != row["raw"]
+            or root.output["decision"] != row["decision"]
+            or root.output["tool_calls"] != row["calls"]):
         return False
     for span in spans:
         text = str(span.input) + str(span.output)
         if any(value and value in text for value in (row["question"], row["answer"], "local-checkout-1", "0x" + "aa"*32)):
             raise RuntimeError("Unexpected raw content in observation")
-    scores = client.api.scores_v3.get_many_v3(trace_id=trace_id).data
+    scores = trace.scores
+    if len(scores) != 2:
+        return False
     values = {s.name: s.value for s in scores}
     return (values.get("merchant.bdd_pass") == row["passed"]
             and values.get("merchant.intent_match") == (row["raw"] == row["expected"]))
@@ -57,7 +67,7 @@ def main():
     print(f"Verified {len(rows)-len(pending)}/{len(rows)} traces and their scores")
     if pending:
         raise SystemExit("Incomplete readback, check ingestion and scores")
-    print(client.get_trace_url(trace_id=rows[0]["trace_id"]))
+    print(telemetry.trace_url(rows[0]["trace_id"]))
 
 
 if __name__ == "__main__":

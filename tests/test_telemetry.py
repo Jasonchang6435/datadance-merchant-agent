@@ -60,7 +60,9 @@ class TelemetryTests(unittest.TestCase):
         with TemporaryDirectory() as tmp, patch.object(langfuse, "Langfuse") as init:
             path = Path(tmp) / ".env"
             os.environ.update(MERCHANT_LANGFUSE_ENABLED="1", MERCHANT_LANGFUSE_ENV_FILE=str(path))
-            for url in ("https://untrusted.invalid", telemetry.HOST):
+            self.assertEqual(telemetry.HOST, "http://127.0.0.1:19300")
+            for url in ("https://untrusted.invalid", "https://jp.cloud.langfuse.com",
+                        telemetry.HOST + "@example.org", telemetry.HOST):
                 path.write_text(f"LANGFUSE_BASE_URL={url}\nLANGFUSE_PUBLIC_KEY=abc\n"
                                 "LANGFUSE_SECRET_KEY=def\nUNRELATED_DEMO_KEY=ignored\n")
                 telemetry._configured_client.cache_clear()

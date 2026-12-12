@@ -12,7 +12,7 @@ from threading import Lock
 logger = logging.getLogger(__name__)
 _root = ContextVar("merchant_trace", default=None)
 _init_lock = Lock()
-HOST = "https://jp.cloud.langfuse.com"
+HOST = "http://127.0.0.1:19300"
 TOOLS = frozenset({"checkout", "diagnose", "knowledge", "onboarding"})
 DECISIONS = TOOLS | {"refuse", "clarify", "identifier_in_text", "missing_context", "disabled",
                      "invalid_plan", "timeout", "unavailable"}
@@ -23,6 +23,7 @@ ERRORS = {"tool_not_allowed", "invalid_plan", "budget_exhausted", "invalid_tool_
 @lru_cache(maxsize=1)
 def _configured_client():
     try:
+        import httpx
         from dotenv import dotenv_values
         from langfuse import Langfuse
         from opentelemetry.sdk.trace import TracerProvider
@@ -43,6 +44,7 @@ def _configured_client():
             raise ValueError("empty credentials")
         return Langfuse(public_key=public, secret_key=secret, base_url=HOST,
                         environment="merchant-local", timeout=5, flush_interval=1,
+                        httpx_client=httpx.Client(timeout=5, trust_env=False),
                         tracer_provider=TracerProvider(), debug=False)
     except Exception:
         logger.warning("Langfuse unavailable. Check the optional SDK and local settings.")
@@ -91,6 +93,12 @@ def summary(report):
     return values
 
 
+def trace_url(trace_id):
+    project = os.environ.get("MERCHANT_LANGFUSE_PROJECT_ID", "datadance-merchant-agent")
+    if re.fullmatch("[a-zA-Z0-9_-]{1,64}", project):
+        return f"{HOST}/project/{project}/traces/{trace_id}"
+
+
 @contextmanager
 def request_trace(task):
     lf = client()
@@ -110,9 +118,8 @@ def request_trace(task):
                 trace_id = _safe(lambda: root.trace_id)
                 if isinstance(trace_id, str) and re.fullmatch("[0-9a-f]{32}", trace_id):
                     report["langfuse_trace_id"] = trace_id
-                    project = os.environ.get("MERCHANT_LANGFUSE_PROJECT_ID", "")
-                    if re.fullmatch("[a-zA-Z0-9_-]{1,64}", project):
-                        report["langfuse_url"] = f"{HOST}/project/{project}/traces/{trace_id}"
+                    if url := trace_url(trace_id):
+                        report["langfuse_url"] = url
                 _safe(lambda: root.update(output=summary(report), level="ERROR" if report.get("error")
                                           or report.get("decision") in {"timeout", "invalid_plan", "unavailable"}
                                           else "DEFAULT"))
