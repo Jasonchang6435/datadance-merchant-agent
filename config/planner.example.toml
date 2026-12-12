@@ -1,0 +1,4 @@
+# Copy to config/planner.local.toml and enable only on a local development machine.
+enabled = false
+model = "qwen3.5:4b"
+timeout_seconds = 35
