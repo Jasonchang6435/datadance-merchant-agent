@@ -3,21 +3,11 @@ from random import Random
 from behave import given, when, then
 from eth_hash.auto import keccak
 
+from bdd.client import ask
 from bdd.replay import TOPIC
 from merchant_mvp.core import ZERO
 
 PAY = "0x" + keccak(b"Transfer(address,address,uint256)").hex()
-
-
-def ask(ctx, task, **kwargs):
-    payload = {"task": task, **kwargs}
-    response = ctx.client.post("/agent/query", json=payload)
-    ctx.requests_seen.append(payload)
-    assert response.status_code == 200, (payload, response.text)
-    body = response.json()
-    assert body["error"] is None and body["tool_calls"] == 1, (payload, body)
-    assert body["trace"] == [{"tool": task, "status": "ok"}], body
-    return body["result"]
 
 
 @given("一批本地链交易和独立的商户订单记录")

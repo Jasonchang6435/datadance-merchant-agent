@@ -7,7 +7,7 @@ web="${WEB_PORT:-19182}"
 mkdir -p artifacts
 out="$(mktemp -d artifacts/web-bdd-XXXXXXXX)"
 echo "Logs and JUnit: $out"
-python -m bdd.web "$api" "$replay" >"$out/api.log" 2>&1 &
+python -m bdd.web "$api" "$replay" "${2:-data/checkout.json}" >"$out/api.log" 2>&1 &
 api_pid=$!
 MERCHANT_API_ORIGIN="http://127.0.0.1:$api" NEXT_TELEMETRY_DISABLED=1 \
   node web/node_modules/next/dist/bin/next start web --hostname 127.0.0.1 --port "$web" >"$out/web.log" 2>&1 &
