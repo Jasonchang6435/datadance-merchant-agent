@@ -6,6 +6,7 @@ from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .analysis_subagent import AnalysisSubagent
 from .core import Query, onboarding
 from .fixtures import SCENARIOS, FixturePorts, service
 from .retrieval import Retrieval, StaticSearch, corpus
@@ -61,6 +62,7 @@ class State(TypedDict, total=False):
     trace: list[dict]
     plan: dict
     result: dict
+    conclusion: dict
     error: str
 
 class FakeModel:
@@ -70,9 +72,10 @@ class FakeModel:
                 "diagnose": ("chain_id","tx_hash","scenario")}[req.task]
         return {"name": req.task, "args": {key: getattr(req, key) for key in keys}}
 
-def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
+def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None, analyzer: AnalysisSubagent | None = None):
     planner = FakeModel() if planner is None else planner
     tools = TOOLS if tools is None else tools
+    analyzer = AnalysisSubagent() if analyzer is None else analyzer
 
     def plan(s: State):
         if s["calls"] >= BUDGET:
@@ -105,12 +108,28 @@ def build_graph(planner: Callable[[Inputs], dict] | None = None, tools=None):
             trace[-1]["status"] = "timeout"
         return update
 
+    def analyze(s: State) -> State:
+        # Subagent boundary: the evidence package (s["result"]) goes in,
+        # only the structured conclusion is carried in graph state.
+        if s.get("error") or not isinstance(s.get("result"), dict):
+            return {}
+        trace = [*s["trace"], {"tool": "analyze", "status": "attempted"}]
+        try:
+            conclusion = analyzer.run(s["request"].task, s["result"])
+            trace[-1]["status"] = "ok"
+            return {"conclusion": conclusion, "trace": trace}
+        except Exception:
+            trace[-1]["status"] = "failed"
+            return {"trace": trace}
+
     graph = StateGraph(State)
     graph.add_node("plan", plan)
     graph.add_node("read_tool", run_tool)
+    graph.add_node("analyze", analyze)
     graph.add_edge(START, "plan")
     graph.add_conditional_edges("plan", lambda s: END if s.get("error") else "read_tool", [END, "read_tool"])
-    graph.add_edge("read_tool", END)
+    graph.add_edge("read_tool", "analyze")
+    graph.add_edge("analyze", END)
     return graph.compile()
 
 GRAPH = build_graph()
@@ -118,7 +137,8 @@ GRAPH = build_graph()
 def ask(request: Inputs, graph=GRAPH) -> dict[str, Any]:
     state = graph.invoke({"request": request, "calls": 0, "trace": []}, {"recursion_limit": 2 * BUDGET + 4})
     return {"mode": "fixture", "planner": "fake_model", "trace": state["trace"],
-            "tool_calls": state["calls"], "result": state.get("result"), "error": state.get("error")}
+            "tool_calls": state["calls"], "result": state.get("result"),
+            "conclusion": state.get("conclusion"), "error": state.get("error")}
 
 def demo_cases() -> dict:
     from .fixtures import QUERY
