@@ -6,7 +6,8 @@ type Fixtures = {chain_id: number; tx_hash: string; scenarios: string[]};
 type Fact = {id: string; source: string; observed_at: string; detail: unknown};
 type Data = {reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
   status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
-type Report = {result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
+type Conclusion = {summary: string; key_findings: string[]; recommended_actions: string[]; confidence: number; source: string; latency_ms?: number};
+type Report = {result: Data | null; conclusion?: Conclusion | null; error: string | null; trace: {tool: string;status: string}[]};
 const scenarios: Record<string,string> = {behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
 
 export default function Workbench() {
@@ -78,6 +79,13 @@ export default function Workbench() {
     <section aria-live="polite">
       <h2>结果与证据</h2>
       {(error || report?.error) && <p role="alert">{error || report?.error} 未生成结论。</p>}
+      {report?.conclusion && <article>
+        <h3>分析子代理结论</h3>
+        <p>{report.conclusion.summary}</p>
+        <dl><dt>置信度</dt><dd>{report.conclusion.confidence}</dd><dt>来源</dt><dd>{report.conclusion.source}</dd>{report.conclusion.latency_ms !== undefined && <><dt>耗时</dt><dd>{report.conclusion.latency_ms} ms</dd></>}</dl>
+        {report.conclusion.key_findings.length > 0 && <><p>关键发现</p><ul>{report.conclusion.key_findings.map(item=><li key={item}><code>{item}</code></li>)}</ul></>}
+        {report.conclusion.recommended_actions.length > 0 && <><p>建议动作</p><ol>{report.conclusion.recommended_actions.map(item=><li key={item}>{item}</li>)}</ol></>}
+      </article>}
       {result?.reason && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd><dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
       {result?.checklist && (result.checklist.length ? <><ol>{result.checklist.map(item=><li key={item}>{item}</li>)}</ol><p>来源：<code>{result.source}</code></p></> : <p>该 SDK 版本没有可核验资料。</p>)}
       {result?.evidence?.map(f=><details key={f.id}><summary>{f.id} · {f.observed_at}</summary><code>{f.source}</code><pre>{JSON.stringify(f.detail,null,2)}</pre></details>)}
