@@ -15,7 +15,7 @@ class GraphTests(unittest.TestCase):
                 expected = client.post("/cases/diagnose", json=inputs).json()
                 actual = client.post("/agent/query", json={"task": "diagnose", **inputs}).json()
                 self.assertEqual(actual["result"], expected)
-                self.assertEqual(actual["trace"], [{"tool":"diagnose","status":"ok"}])
+                self.assertEqual(actual["trace"], [{"tool":"diagnose","status":"ok"},{"tool":"analyze","status":"ok"}])
 
     def test_doc_version_does_not_fall_back(self):
         report = ask(Inputs(task="onboarding", version="unknown"))

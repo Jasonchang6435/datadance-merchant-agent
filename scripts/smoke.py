@@ -29,7 +29,7 @@ for name in ("behind", "unknown", "mismatch", "visible"):
         "task":"diagnose", "chain_id":fixtures["chain_id"], "tx_hash":fixtures["tx_hash"], "scenario": name,
     }))
     assert result["mode"] == "fixture"
-    assert result["trace"] == [{"tool":"diagnose","status":"ok"}]
+    assert result["trace"] == [{"tool":"diagnose","status":"ok"},{"tool":"analyze","status":"ok"}]
     state = result["result"]["explorer_status"]
     assert state == {"behind":"behind","unknown":"unknown","mismatch":"mismatch","visible":"visible"}[name], (name,state)
     assert {"fixture.chain", "fixture.explorer"} <= {e["id"] for e in result["result"]["evidence"]}
