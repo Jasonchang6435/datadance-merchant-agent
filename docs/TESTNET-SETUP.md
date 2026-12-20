@@ -44,3 +44,27 @@ python -m merchant_mvp.testnet check-local-key \
 ```
 
 也可以用 `--key-file` 显式指定文件路径。该命令不联网，也不签名，只在本机比较推导地址，且拒绝符号链接、非本人文件和其他用户可读文件。后续若需要发送一笔真实测试交易，仍应先核对官方链和部署地址、固定 ABI 与交易参数，并由你在钱包里单独确认。
+
+## 4. P10 · DDCTEST 双样本只读对账
+
+默认不连接链。手工运行以下命令才访问已确认的 DDC-Dev 入口
+https://dev-exp-alpha.datadance.co/eth/rpc 和同域 Explore /api/v1。
+客户端使用项目名称标识自身，禁止重定向，单次连接读取超时 25 秒。
+不需要账户、Gas、令牌或 .env。先匹配 chain ID 44508 / 0xaddc 与创世块。
+
+```bash
+python -m merchant_mvp.ddc_readonly --sample deployment
+python -m merchant_mvp.ddc_readonly --sample event
+# 可选 Docker
+docker compose run --rm --build --entrypoint python testnet -m merchant_mvp.ddc_readonly --sample event
+```
+
+部署样本（默认）核对 contractAddress；事件样本核对 to。两者均检查哈希、成功状态、
+区块高度、DDCTEST 日志地址、topics、data 及重复次数。部署样本两侧均无目标日志时
+输出 deployment_consistent_no_logs，保留退出码 2。只有非空日志相符才输出 matched 并退出 0。
+哈希匹配且回执状态为 0x0 时立即报告执行失败。有效地址不同单列。
+目标日志缺失与内容差异使用 token_logs_missing 和 token_logs_differ 区分。
+不借用首页高度判断索引进度，不检查最终性，不自动重发。
+
+2026-12-12 获准环境复测：部署区块 19272084，双方目标日志各 0 条；
+事件区块 19272211，双方目标日志各 1 条并匹配。离线用例仍使用合成响应。
