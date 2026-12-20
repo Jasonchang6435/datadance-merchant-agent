@@ -45,7 +45,7 @@ jobs:
         run: |
           docker volume create fixture-s3-data
           docker run -d --name fixture-s3 -p 127.0.0.1:9000:9000 \
-            -e RUSTFS_ACCESS_KEY=fixture-s3 -e RUSTFS_SECRET_KEY=fixture-s3-password -e RUSTFS_CONSOLE_ENABLE=false -v fixture-s3-data:/data \
+            -e RUSTFS_OBS_LOG_DIRECTORY=/data/logs -e RUSTFS_ACCESS_KEY=fixture-s3 -e RUSTFS_SECRET_KEY=fixture-s3-password -e RUSTFS_CONSOLE_ENABLE=false -v fixture-s3-data:/data \
             rustfs/rustfs:latest /data
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:9000/health >/dev/null && exit 0; sleep 1; done
           docker logs fixture-s3
