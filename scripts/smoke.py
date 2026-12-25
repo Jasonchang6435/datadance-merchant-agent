@@ -1,5 +1,7 @@
 """Check the production Next.js entry point, its proxy, and FastAPI graph."""
 import json
+from http.cookiejar import CookieJar
+from urllib.request import build_opener, HTTPCookieProcessor
 import sys
 import time
 from urllib.error import HTTPError, URLError
@@ -73,4 +75,29 @@ except HTTPError as exc:
     assert exc.code == 422
 else:
     raise AssertionError("write request was not rejected")
-print(json.dumps({"mode":"fixture","explorer_cases":cases,"sdk_source":onboard["result"]["source"],"write_request_http":422},indent=2))
+# The same scenario runs through Next.js in both CI and the standalone container.
+browser = build_opener(HTTPCookieProcessor(CookieJar()))
+
+
+def dialog(op, **fields):
+    req = Request(base + "/api/agent/dialog", json.dumps({"op": op, **fields}).encode(),
+                  headers={"Content-Type": "application/json"})
+    with browser.open(req, timeout=10) as r:
+        if op != "send":
+            return json.load(r)
+        stream = [json.loads(line) for line in r]
+        assert stream[0]["type"] == "planning" and stream[-1]["type"] == "done"
+        return stream[-1]
+
+
+assert dialog("list") == []
+first = dialog("send", question="订单")
+thread = first["thread"]
+second = dialog("send", thread=thread, revision=1, question="那我下一步该怎么办？")
+assert second["turn"]["reports"][0]["decision"] == "checkout"
+assert "请勿重复付款" in second["turn"]["answer"]
+assert len(dialog("open", thread=thread)["turns"]) == 2
+assert not dialog("list", shop="south")
+assert dialog("delete", thread=thread, revision=2)["deleted"]
+assert dialog("list") == []
+print(json.dumps({"mode":"fixture","dialog_turns":2,"explorer_cases":cases,"sdk_source":onboard["result"]["source"],"write_request_http":422},indent=2))

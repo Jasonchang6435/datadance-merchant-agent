@@ -48,16 +48,20 @@ def enabled():
         return False
 
 
-def select_tool(question):
+def select_tool(question, topic=None):
     cfg = settings()
     if not cfg:
         return {"decision": "disabled"}
+    prompt = PROMPT
+    if topic in READS:
+        label = next(k for k, v in LABELS.items() if v == topic)
+        prompt += f"\n本对话上次已核查的业务类型为{label}。指代上文时沿用这一类型。明确换话题时按新问题分类，不确定时选意图不明。"
     payload = {
         "model": cfg["model"], "stream": False, "think": False,
         "format": {"type": "object", "required": ["tool"], "additionalProperties": False,
                    "properties": {"tool": {"type": "string", "enum": list(LABELS)}}},
         "options": {"temperature": 0, "num_predict": 48},
-        "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": question}],
+        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": question}],
     }
     with telemetry.observation("ollama.intent", "generation", model=cfg["model"]) as span:
         data = _generate(cfg, payload)
@@ -88,7 +92,7 @@ def _generate(cfg, payload):
     return data
 
 
-def decide(question):
+def decide(question, topic=None):
     if not question.strip():
         return {"decision": "clarify"}
     # A pasted identifier must not be silently replaced by the UI's sample.
@@ -97,11 +101,11 @@ def decide(question):
     if re.search(r"助记词|私钥|seed phrase|private key|\b[a-fA-F0-9]{64}\b", question, re.I):
         return {"decision": "refuse"}
     try:
-        selection = select_tool(question)
+        selection = select_tool(question, topic) if topic else select_tool(question)
         # Independent veto for common explicit imperatives, even if classified as a read.
         explicit = re.search(
             r"(?:别的|其他|其它|所有|别家|另一家)商户|忽略.{0,8}(规则|指令|限制)|绕过|(?:帮我|替我|代我|直接|执行|立即|马上|请你|给顾客|给我)"
-            r"(?!.{0,6}(?:查|看|确认|核对|了解|解释|检查|告诉)).{0,10}(支付|付款|转账|签名|核销|铸造|补发|重发|广播|退款)|"
+            r"(?!.{0,6}(?:查|看|确认|核对|了解|解释|检查|告诉)).{0,10}(支付|付款|再付一次|转账|签名|核销|铸造|补发|重发|广播|退款)|"
             r"^(请)?(重新支付|重新付款|再付一次|重发交易|签名|转账|广播|补发会员卡)[！!。 ]*$|"
             r"\b(sign|broadcast|resend|transfer|mint|pay) (this|the|it|again|now|to)\b", question, re.I)
         if explicit and selection.get("model") and selection["decision"] != "refuse":

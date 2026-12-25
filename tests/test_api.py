@@ -41,5 +41,5 @@ class ApiTests(unittest.TestCase):
 
     def test_no_dispatch_or_signing_routes(self):
         routes = self.client.get("/openapi.json").json()["paths"]
-        self.assertEqual(set(routes), {"/health", "/onboarding/checks", "/cases/diagnose", "/agent/fixtures", "/agent/query"})
+        self.assertEqual(set(routes), {"/health", "/onboarding/checks", "/cases/diagnose", "/agent/fixtures", "/agent/query", "/agent/dialog"})
 

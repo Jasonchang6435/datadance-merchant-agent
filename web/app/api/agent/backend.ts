@@ -1,4 +1,4 @@
-const base = () => process.env.MERCHANT_API_ORIGIN || "http://127.0.0.1:8000";
+export const base = () => process.env.MERCHANT_API_ORIGIN || "http://127.0.0.1:8000";
 
 export async function callBackend(path: "/agent/fixtures" | "/agent/query", body?: string) {
   let task;

@@ -153,3 +153,16 @@ def score(trace_id, passed, routing_correct):
         raise RuntimeError("Langfuse scoring requested but tracing is unavailable")
     for name, value in (("merchant.bdd_pass", passed), ("merchant.intent_match", routing_correct)):
         lf.create_score(trace_id=trace_id, name=name, value=int(value), data_type="BOOLEAN")
+
+
+@contextmanager
+def conversation(session):
+    """A random correlation ID, distinct from the browser credential and thread key."""
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        if client() is not None:
+            def attach():
+                from langfuse import propagate_attributes
+                stack.enter_context(propagate_attributes(session_id=session))
+            _safe(attach)
+        yield

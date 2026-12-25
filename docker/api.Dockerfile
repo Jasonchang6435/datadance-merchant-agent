@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -c requirements.lock -r requirements-langfuse.loc
 COPY merchant_mvp ./merchant_mvp
 COPY data ./data
 COPY scripts/membership/reconcile.py scripts/membership/log_identity.py ./scripts/membership/
+RUN mkdir -m 700 /app/.merchant-state && chown merchant:merchant /app/.merchant-state
 USER 10001:10001
 EXPOSE 8000
 CMD ["python","-m","uvicorn","merchant_mvp.api:app","--host","0.0.0.0","--port","8000"]

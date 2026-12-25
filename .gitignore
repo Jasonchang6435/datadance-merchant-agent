@@ -18,3 +18,4 @@ secrets/
 *.local.toml
 
 !.env.example
+.merchant-state/

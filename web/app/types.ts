@@ -1,0 +1,12 @@
+export type Sample = "membership"|"deployment"|"event";
+type Network = {enabled:boolean; chain_id:number; hashes:Record<Sample,Record<string,string>>};
+export type Fixtures = {ddc:Network; sdk_version:string; local_planner: boolean; chain_id: number; tx_hash: string; scenarios: string[]; checkout: {order_id: string; scenarios: Record<string,string>}};
+type Fact = {id: string; source: string; observed_at: string; detail: unknown};
+export type Data = {outcome?:string; stage?:string; selection?:string; deploy_block?:number; mint_block?:number;
+  deploy_logs?:number; mint_logs?:number; block_height?:number; rpc_token_logs?:number; explore_token_logs?:number;
+  order_id?: string; next_step?: string; resend_allowed?: boolean;
+  attempts?: {step:string; block:number|null; tx_hash:string; status:0|1|null}[];
+  recipient_status?: "matched"|"mismatch"|"unverified"|"not_checked"; reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
+  status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
+type Conclusion = {summary: string; key_findings: string[]; recommended_actions: string[]; confidence: number; source: string; latency_ms?: number};
+export type Report = {mode:string; conclusion?: Conclusion | null; langfuse_trace_id?:string; langfuse_url?:string; planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};

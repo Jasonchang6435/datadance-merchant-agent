@@ -1,5 +1,13 @@
 """Read-only HTTP surface. Intended for localhost, not a tenant-aware service."""
-from fastapi import FastAPI, HTTPException
+import asyncio
+import json
+import re
+import secrets
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from .dialog import Command, Options, respond
+from .dialog_store import Archive, COOKIE, LIFETIME, fresh
 from pydantic import BaseModel, StrictInt, StrictStr
 from .agent import Inputs, ask, demo_cases
 from .core import Query, onboarding
@@ -60,3 +68,68 @@ def agent_fixtures():
 def agent_query(req: Inputs):
     report = ask(req)
     return _wire_evidence(report) if req.task in ("chat", "diagnose") else report
+
+
+@app.post("/agent/dialog")
+async def dialog_endpoint(cmd: Command, request: Request):
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415)
+    cookie = request.cookies.get(COOKIE, "")
+    if not re.fullmatch("[a-f0-9]{64}", cookie):
+        if cmd.op != "list":
+            raise HTTPException(401, "initialize_browser")
+        cookie = secrets.token_hex(32)
+    archive = Archive(cookie, cmd.shop)
+    headers = {"Cache-Control": "private, no-store"}
+    if cmd.op == "list":
+        response = JSONResponse(await asyncio.to_thread(archive.index), headers=headers)
+        response.set_cookie(COOKIE, cookie, max_age=LIFETIME, httponly=True, samesite="strict")
+        return response
+    if cmd.thread:
+        doc = await asyncio.to_thread(archive.read, cmd.thread, None if cmd.op == "open" else cmd.revision,
+                                      cmd.op == "delete")
+        if cmd.op == "delete":
+            return JSONResponse(doc, headers=headers)
+        if cmd.op == "open":
+            return JSONResponse({k: doc[k] for k in ("thread", "options", "turns", "revision")}, headers=headers)
+    else:
+        doc = fresh((cmd.options or Options()).model_dump())
+    if cmd.revision >= 40:
+        raise HTTPException(409, "dialog_full")
+
+    async def stream():
+        def line(event):
+            return json.dumps(event, ensure_ascii=False) + "\n"
+
+        queue = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+
+        def publish(event):
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        def run():
+            try:
+                turn = _wire_evidence(respond(doc, cmd.question, publish))
+                if not archive.save(doc, turn):
+                    publish({"type": "conflict"})
+                    return
+                publish({"type": "done", "thread": doc["thread"], "revision": doc["revision"], "turn": turn})
+            except Exception:
+                publish({"type": "error"})
+
+        yield line({"type": "planning"})
+        job = asyncio.create_task(asyncio.to_thread(run))
+        try:
+            while True:
+                event = await queue.get()
+                if event["type"] == "done":
+                    # Only stream verified text after the optimistic write succeeds.
+                    for part in re.findall(r".{1,12}", event["turn"]["answer"], re.S):
+                        yield line({"type": "delta", "text": part})
+                yield line(event)
+                if event["type"] != "tool":
+                    break
+        finally:
+            await job
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson", headers=headers)
