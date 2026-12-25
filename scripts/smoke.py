@@ -35,10 +35,28 @@ for name in ("behind", "unknown", "mismatch", "visible"):
     assert {"fixture.chain", "fixture.explorer"} <= {e["id"] for e in result["result"]["evidence"]}
     cases[name] = state
 
+checkout = fixtures["checkout"]
+for scene, expected in (("paid", "paid_pending_redeem"), ("duplicate", "completed")):
+    report = json.loads(read("/api/agent/query", {
+        "task": "checkout", "chain_id": fixtures["chain_id"],
+        "order_id": checkout["order_id"], "scenario": scene,
+    }))
+    assert report["trace"] == [{"tool": "checkout", "status": "ok"}, {"tool": "analyze", "status": "ok"}]
+    assert report["result"]["status"] == expected
+    assert report["result"]["resend_allowed"] is False
+
 onboard = json.loads(read("/api/agent/query", {"task":"onboarding","version":"fixture-v1"}))
 assert onboard["result"]["source"] == "fixture://sdk/fixture-v1"
 knowledge = json.loads(read("/api/agent/query", {"task":"knowledge","version":"fixture-v1","question":"JsonRpcProvider"}))
 assert knowledge["result"]["citations"][0]["chunk_id"]=="v1-rpc"
+assert fixtures["ddc"]["chain_id"] == 44508
+assert set(fixtures["ddc"]["hashes"]) == {"membership", "event", "deployment"}
+no_hit = json.loads(read("/api/agent/query", {
+    "task":"knowledge", "version":fixtures["sdk_version"], "question":"xyz123",
+}))
+assert no_hit["mode"] == "sdk_source" and no_hit["result"]["citations"] == []
+assert no_hit["conclusion"]["source"] == "rule"
+
 try:
     read("/api/agent/query", {"task":"broadcast"})
 except HTTPError as exc:

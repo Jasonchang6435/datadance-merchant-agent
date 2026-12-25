@@ -51,7 +51,7 @@ _DIAGNOSIS_PLAYBOOK: dict[str, tuple[str, list[str], float]] = {
     ),
     "reverted": (
         "交易在链上回滚，会员没有铸造成功。",
-        ["检查回滚原因后重新发起", "不要按已到账处理"],
+        ["检查回滚原因，请勿重发", "不要按已到账处理"],
         0.9,
     ),
     "pending": (
@@ -84,7 +84,11 @@ _SYSTEM_PROMPT = (
 
 
 def _render_diagnosis(result: dict) -> Conclusion:
-    status = str(result.get("explorer_status") or result.get("membership_status") or "unknown")
+    chain = result.get("chain_status")
+    status = chain if chain in ("reverted", "pending", "wrong_chain") else result.get("explorer_status")
+    if chain == "unavailable":
+        return Conclusion(summary="回执服务不可用，无法核验交易。", key_findings=["chain_status=unavailable"],
+                          recommended_actions=["稍后复查，请勿重发"], confidence=0.2, source="rule")
     summary, actions, confidence = _DIAGNOSIS_PLAYBOOK.get(
         status, _DIAGNOSIS_PLAYBOOK["unknown"]
     )
@@ -114,10 +118,50 @@ def _render_generic(task: str, result: dict) -> Conclusion:
     )
 
 
+def _render_reconciliation(result: dict) -> Conclusion:
+    outcome = result["outcome"]
+    descriptions = {
+        "matched": "回执与 Explore 的目标事件一致。",
+        "deployment_consistent_no_logs": "部署信息一致，双方均无目标日志，无法核验事件。",
+        "receipt_execution_failed": "交易回执显示执行失败。",
+        "execution_failed": "交易回执显示执行失败。",
+        "deployment_address_mismatch": "部署地址与样本不符。",
+        "event_target_mismatch": "交易目标与事件样本不符。",
+        "network_identity_unverified": "无法核实网络身份。",
+        "rpc_receipt_not_found": "RPC 未查到回执，执行状态未知。",
+        "rpc_unavailable": "RPC 不可用或返回了无效证据。",
+        "explore_unavailable": "Explore 无法提供有效证据。",
+        "explore_not_found_index_state_unknown": "Explore 未查到记录，索引进度未知。",
+        "observations_differ_cause_unknown": "回执与 Explore 交易详情不符，原因未知。",
+        "token_logs_missing": "缺少目标日志，索引进度未知。",
+        "token_logs_differ": "目标日志内容或数量不符，索引进度未知。",
+        "target_logs_missing": "Explore 缺少目标日志，索引进度未知。",
+        "logs_differ": "目标日志内容或数量不符，索引进度未知。",
+    }
+    key = result.get("reason", outcome)
+    return Conclusion(
+        summary=descriptions.get(key, descriptions.get(outcome, "未能核验该样本，请检查失败步骤和原因。")),
+        key_findings=[f"{k}={result[k]}" for k in ("outcome", "stage", "reason") if k in result],
+        recommended_actions=["本次只读检查未核验最终性。请勿重发交易。"],
+        confidence=0.9 if outcome == "matched" else 0.3, source="rule")
+
+
 def render_conclusion(task: str, result: dict) -> Conclusion:
     """Deterministic renderer; the fixture-mode default and the fallback."""
     if task == "diagnose":
         return _render_diagnosis(result)
+    if task == "reconcile":
+        return _render_reconciliation(result)
+    if task == "checkout":
+        return Conclusion(summary=result["next_step"], key_findings=[result["reason"]],
+                          recommended_actions=["请勿重复付款或核销。"],
+                          confidence=0.9 if result["status"] == "completed" else 0.5, source="rule")
+    if task == "knowledge":
+        citations = result["citations"]
+        return Conclusion(summary=f"找到 {len(citations)} 条可引用资料。" if citations else "当前版本证据不足。",
+                          key_findings=[c["chunk_id"] for c in citations[:6]],
+                          recommended_actions=["核对引用版本与项目依赖。"],
+                          confidence=0.7 if citations else 0.2, source="rule")
     return _render_generic(task, result)
 
 

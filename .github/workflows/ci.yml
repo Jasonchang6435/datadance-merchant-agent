@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install -r requirements.lock -r requirements-bdd.lock -r requirements-langfuse.lock
       - name: Start fixture S3
         run: |
           docker volume create fixture-s3-data
@@ -86,6 +86,10 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - run: bash scripts/run-smoke.sh
+      - name: Run deterministic API scenarios
+        run: python -m behave bdd --format progress --no-capture
+      - name: Replay local merchant journeys through Next.js and the Agent
+        run: bash bdd/run-web.sh
       - name: Run offline multi-wallet self-test
         run: python -m merchant_mvp.testnet simulate-wallets > artifacts/wallet-fixture.json
       - name: Run frozen fixture evaluations

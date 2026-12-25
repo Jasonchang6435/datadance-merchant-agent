@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 WORDS = re.compile(r"[a-z0-9_]+|[\u3400-\u9fff]", re.IGNORECASE)
 SCOPED_ID = re.compile(r"[a-zA-Z0-9_-]{1,80}\Z")
+VERSION_ID = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}\Z")
 DIM = 128
 
 @dataclass(frozen=True)
@@ -116,7 +117,7 @@ class Retrieval:
         self.dense=dense
 
     def find(self,question,tenant,version):
-        if not SCOPED_ID.fullmatch(tenant) or not SCOPED_ID.fullmatch(version) or not 1<=len(question.strip())<=320:
+        if not SCOPED_ID.fullmatch(tenant) or not VERSION_ID.fullmatch(version) or not 1<=len(question.strip())<=320:
             raise ValueError("invalid_query")
         def run(q):
             scores={}

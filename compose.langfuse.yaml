@@ -1,0 +1,124 @@
+name: merchant-langfuse-oss
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options: {max-size: "10m", max-file: "3"}
+
+x-ready: &ready
+  postgres: {condition: service_healthy}
+  clickhouse: {condition: service_healthy}
+  minio: {condition: service_healthy}
+  valkey: {condition: service_healthy}
+
+x-langfuse: &langfuse
+  NEXTAUTH_URL: http://127.0.0.1:19300
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_DISABLE_SIGNUP_ONBOARDING: "true"
+  AUTH_DISABLE_SIGNUP: "true"
+  DATABASE_URL: postgresql://postgres:${LF_POSTGRES:?}@postgres:5432/postgres
+  SALT: ${LF_SALT:?}
+  ENCRYPTION_KEY: ${LF_ENCRYPTION:?}
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: merchant
+  CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE:?}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: valkey
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${LF_CACHE:?}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: merchant
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LF_STORAGE:?}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_ENABLED: "false"
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+
+services:
+  web:
+    <<: *common
+    image: langfuse/langfuse@sha256:a27fe525f52984fa6d36fd34e8b8c6e5ae4af43f34134cafc833b467fa9580ae
+    depends_on: *ready
+    networks: [default, console]
+    ports: ["127.0.0.1:19300:3000"]
+    environment:
+      <<: *langfuse
+      NEXTAUTH_SECRET: ${LF_SESSION:?}
+      LANGFUSE_INIT_ORG_ID: merchant-local
+      LANGFUSE_INIT_ORG_NAME: Merchant Local
+      LANGFUSE_INIT_PROJECT_ID: datadance-merchant-agent
+      LANGFUSE_INIT_PROJECT_NAME: DataDance Merchant Agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LF_PUBLIC:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LF_SECRET:?}
+      LANGFUSE_INIT_USER_EMAIL: ${LF_EMAIL:?}
+      LANGFUSE_INIT_USER_NAME: Local Operator
+      LANGFUSE_INIT_USER_PASSWORD: ${LF_PASSWORD:?}
+
+  worker:
+    <<: *common
+    image: langfuse/langfuse-worker@sha256:93207bd67d2e789ea55fa3d47eeba065dd6b1869187127ab24201784c52b96bc
+    depends_on: *ready
+    environment: *langfuse
+
+  postgres:
+    <<: *common
+    image: postgres@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675
+    environment:
+      POSTGRES_PASSWORD: ${LF_POSTGRES:?}
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 4s
+      retries: 20
+
+  clickhouse:
+    <<: *common
+    image: clickhouse/clickhouse-server@sha256:8a790dd3468db22b1d4e7b18a176f378ff5ff6053b9c48dd4ea1fa71a24c5ba6
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: merchant
+      CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE:?}
+    volumes: [ch-data:/var/lib/clickhouse]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 4s
+      retries: 20
+
+  minio:
+    <<: *common
+    image: cgr.dev/chainguard/minio@sha256:7a6c0a004115717a1e01e86f5dd242350f7e45d330b1eac6e817ece139224f39
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && exec minio server --address ":9000" /data'
+    environment:
+      MINIO_ROOT_USER: merchant
+      MINIO_ROOT_PASSWORD: ${LF_STORAGE:?}
+    volumes: [objects:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 4s
+      retries: 20
+
+  valkey:
+    <<: *common
+    image: valkey/valkey@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+    environment:
+      REDISCLI_AUTH: ${LF_CACHE:?}
+    command: ["sh", "-c", "exec valkey-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\""]
+    volumes: [queue:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 4s
+      retries: 20
+
+volumes:
+  pg-data:
+  ch-data:
+  queue:
+  objects:
+networks:
+  console: {}
+  default:
+    internal: true

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "sdk-config",
+    "version": "0.4.0",
+    "tags": "网络 配置 工厂地址 商户合约地址 rpc_url /ddc/config getDDCConfig",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/service/api/ddc.ts#L7-L73",
+    "text": "/**\n * GetDDCConfig\n * 获取商户合约相关的默认配置参数\n * @path POST /ddc/config\n */\nexport async function getDDCConfig(\n  data: {\n    /** 钱包地址\n     */\n    address?: string;\n  },\n  config?: ApiRequestConfig\n): Promise<\n  ApiResponse<{\n    code: number;\n    data: {\n      /** nft 工厂合约的地址  用于部署商户NFT 合约 */\n      nft_factory_address: string;\n\n      /** membership 工厂合约的地址 */\n      membership_factory_address: string;\n      metadata_url: string;\n\n      /** 如果用户当前钱包地址 mint 了nft, 则返回, 用于判断是否已经存在 */\n      nft_address: Array<string>;\n\n      /** 如果用户当前钱包地址已经有 membership 合约, 则返回, 用于判断是否已经存在 */\n      membership_address: Array<string>;\n      network: {\n        chain_id: number;\n        chain_name: string;\n        rpc_url: string;\n        token_symbol: string;\n        explore_url: string;\n      };\n      authorization_contract_address: string;\n    };\n    message: string;\n  }>\n> {\n  return requestPost<{\n    code: number;\n    data: {\n      /** nft 工厂合约的地址  用于部署商户NFT 合约 */\n      nft_factory_address: string;\n\n      /** membership 工厂合约的地址 */\n      membership_factory_address: string;\n      metadata_url: string;\n\n      /** 如果用户当前钱包地址 mint 了nft, 则返回, 用于判断是否已经存在 */\n      nft_address: Array<string>;\n\n      /** 如果用户当前钱包地址已经有 membership 合约, 则返回, 用于判断是否已经存在 */\n      membership_address: Array<string>;\n      network: {\n        chain_id: number;\n        chain_name: string;\n        rpc_url: string;\n        token_symbol: string;\n        explore_url: string;\n      };\n      authorization_contract_address: string;\n    };\n    message: string;\n  }>(`/ddc/config`, data, config);\n}"
+  },
+  {
+    "id": "sdk-init",
+    "version": "0.4.0",
+    "tags": "初始化 MembershipManager.init JsonRpcProvider getDDCConfig",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L338-L365",
+    "text": "  static async init(manageConfig: ManagerParams): Promise<MembershipManager> {\n    if (!manageConfig) {\n      throw new SDKError('Manager configuration cannot be empty', 'INVALID_PARAMETER', {\n        manageConfig,\n      });\n    }\n\n    const { walletAddress, provider, signer, debug } = manageConfig;\n\n    // Resolve wallet address: if JsonRpcProvider mode and signer provided, extract from privateKey\n    // Wallet object has address property that can be accessed synchronously\n    const resolvedWalletAddress = resolveWalletAddress(provider, walletAddress, signer);\n\n    // Query ddc config from api first to get network config\n    // This allows us to auto-fill rpcUrl/chainId for JsonRpcProvider mode\n    const result = await getDDCConfig({ address: resolvedWalletAddress });\n\n    if (!result.success) {\n      throw new SDKError('Failed to get DDC config', 'DDC_CONFIG_ERROR', { result });\n    }\n\n    const { membership_factory_address, network, metadata_url, membership_address } =\n      result.data.data;\n\n    // Resolve provider from descriptor or use directly\n    // For JsonRpcProviderDescriptor, network config can auto-fill missing rpcUrl/chainId\n    const resolvedProvider = resolveProvider(provider, network);\n"
+  },
+  {
+    "id": "sdk-deploy",
+    "version": "0.4.0",
+    "tags": "部署 会员合约 工厂 deployContract deployMembership 已弃用",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L410-L425",
+    "text": "  /**\n   * Deploy MembershipFactory contract (alias for base deployFactory)\n   * @deprecated Use deployFactory() instead\n   */\n  async deployMembershipFactory(): Promise<DeploymentResult> {\n    return this.deployFactory();\n  }\n\n  /**\n   * Deploy a new Membership contract via factory (alias for base deployContract)\n   * @deprecated Use deployContract() instead\n   */\n  @ensureFactoryDeployed\n  async deployMembership(name: string, symbol: string): Promise<DeploymentResult> {\n    return this.deployContract(name, symbol);\n  }"
+  },
+  {
+    "id": "sdk-factory",
+    "version": "0.4.0",
+    "tags": "工厂 部署合约 deployContract 回执 解析地址",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/base/BaseManager.ts#L294-L326",
+    "text": "  public async deployContract(name: string, symbol: string): Promise<DeploymentResult> {\n    if (!name || !name.trim()) {\n      throw new SDKError('Contract name cannot be empty', 'INVALID_PARAMETER', { name });\n    }\n\n    if (!symbol || !symbol.trim()) {\n      throw new SDKError('Contract symbol cannot be empty', 'INVALID_PARAMETER', { symbol });\n    }\n\n    await this.ensureNetwork();\n\n    try {\n      const tx: ContractTransactionResponse = await this.factoryContract![\n        this.getDeployMethodName()\n      ](name, symbol);\n\n      const receipt: ContractTransactionReceipt | null = await tx.wait();\n      if (!receipt) {\n        throw new SDKError('Transaction receipt not available', 'TX_RECEIPT_ERROR');\n      }\n\n      let deployedAddress = this.parseDeploymentEvent(receipt, name, symbol);\n\n      if (!deployedAddress) {\n        throw new SDKError(\n          'Failed to parse deployment event from transaction receipt.',\n          'EVENT_PARSE_ERROR',\n          {\n            transactionHash: receipt.hash,\n            blockNumber: receipt.blockNumber,\n            name,\n            symbol,\n          }"
+  },
+  {
+    "id": "sdk-mint",
+    "version": "0.4.0",
+    "tags": "会员 发放 铸造 mintMembership 参数 bytes32 addressHash 非零",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L503-L531",
+    "text": "   * @param addressHash - Member address hash (bytes32)\n   * @returns Mint result with token information and transaction details\n   */\n  @ensureContractDeployed\n  async mintMembership(tokenId: bigint, addressHash: string): Promise<MintResult> {\n    await this.ensureNetwork();\n    const contract = await this.getContract();\n\n    // Validate keyHash is provided\n    if (!addressHash || !addressHash.trim()) {\n      throw new SDKError('keyHash is required for minting', 'MISSING_KEY_HASH', { addressHash });\n    }\n\n    // Validate keyHash format\n    if (addressHash.length !== 66 || !addressHash.startsWith('0x')) {\n      throw new SDKError(\n        'Invalid keyHash format. Expected bytes32 (0x + 64 hex characters)',\n        'INVALID_PARAMETER',\n        { addressHash }\n      );\n    }\n\n    // Validate keyHash is not zero (contract requirement)\n    if (addressHash.toLowerCase() === this.BYTES32_ZERO.toLowerCase()) {\n      throw new SDKError(\n        'keyHash cannot be bytes32 zero value. Please provide a valid key hash generated from keccak256(key).',\n        'INVALID_KEY_HASH',\n        { addressHash }\n      );"
+  },
+  {
+    "id": "sdk-receipt",
+    "version": "0.4.0",
+    "tags": "mintMembership 交易回执 确认 Transfer 交易哈希 等待",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L535-L556",
+    "text": "      // Step 1: Execute mint transaction\n      // this.logger.info('Step 1/2: Sending mint transaction...');\n      const tx: ContractTransactionResponse = await contract.mint(tokenId, addressHash);\n\n      // this.logger.info(`Mint transaction sent: ${tx.hash}. Waiting for confirmation...`);\n      const receipt = await tx.wait();\n      if (!receipt) {\n        throw new SDKError('Transaction receipt not available', 'TX_RECEIPT_ERROR');\n      }\n      // this.logger.info(`Transaction confirmed in block ${receipt.blockNumber}`);\n      const transferEvent = await this.parseTransferEvent(receipt, tokenId, addressHash);\n\n      // this.logger.info(\n      //   `✓ Membership token #${transferEvent.tokenId} minted successfully to ${transferEvent.to}`\n      // );\n\n      return {\n        tokenId: transferEvent.tokenId,\n        to: transferEvent.to,\n        transactionHash: receipt.hash,\n        blockNumber: receipt.blockNumber,\n      };"
+  },
+  {
+    "id": "sdk-event",
+    "version": "0.4.0",
+    "tags": "Transfer 事件 校验 零地址 from tokenId 接收者",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L146-L190",
+    "text": "  private async parseTransferEvent(\n    receipt: any,\n    expectedTokenId: bigint,\n    expectedTo: string\n  ): Promise<{ from: string; to: string; tokenId: bigint }> {\n    try {\n      // Create a fresh Interface instance to avoid ethers.js v6 internal class check issues\n      const membershipInterface = new Interface(MEMBERSHIP_ABI);\n\n      for (const log of receipt.logs) {\n        try {\n          const parsed = membershipInterface.parseLog({\n            topics: [...log.topics],\n            data: log.data,\n          });\n\n          if (parsed && parsed.name === 'Transfer') {\n            const { from, to, tokenId } = parsed.args;\n            const tokenIdBigInt = BigInt(tokenId);\n\n            this.logger.info(\n              `Found Transfer event: from=${from}, to=${to}, tokenId=${tokenIdBigInt}`\n            );\n\n            // Verify the event matches expected parameters\n            // For minting, 'from' should be bytes32 zero value\n            const isZeroAddress = from.toLowerCase() === this.BYTES32_ZERO;\n\n            if (!isZeroAddress) {\n              this.logger.warn(\n                `Transfer event 'from' is not bytes32 zero value, this may not be a mint operation. Got: ${from}`\n              );\n            }\n\n            // Verify tokenId matches\n            if (tokenIdBigInt !== expectedTokenId) {\n              throw new SDKError(\n                `Minted tokenId (${tokenIdBigInt}) does not match expected tokenId (${expectedTokenId})`,\n                'TOKEN_ID_MISMATCH',\n                { expected: expectedTokenId, actual: tokenIdBigInt }\n              );\n            }\n\n            // Verify recipient hash matches\n            if (to.toLowerCase() !== expectedTo.toLowerCase()) {"
+  },
+  {
+    "id": "sdk-destroy",
+    "version": "0.4.0",
+    "tags": "销毁 注销 destroyMembership 会员 回执",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L607-L632",
+    "text": "  async destroyMembership(tokenId: bigint, addressHash: string): Promise<DestroyResult> {\n    await this.ensureNetwork();\n    const contract = await this.getContract();\n\n    // Validate parameters\n    if (!tokenId) {\n      throw new SDKError('tokenId is required for destroying', 'MISSING_TOKEN_ID', { tokenId });\n    }\n\n    if (!addressHash || !addressHash.trim()) {\n      throw new SDKError('Destroy key cannot be empty', 'INVALID_PARAMETER', { addressHash });\n    }\n\n    try {\n      // Step 1: Execute destroy transaction\n      const tx: ContractTransactionResponse = await contract.destroy(tokenId, addressHash);\n\n      const receipt = await tx.wait();\n      if (!receipt) {\n        throw new SDKError('Transaction receipt not available', 'TX_RECEIPT_ERROR');\n      }\n\n      // Step 2: Verify destruction via Transfer event (burn)\n      const burnEvent = await this.parseBurnEvent(receipt, tokenId, addressHash);\n\n      return {"
+  },
+  {
+    "id": "sdk-supply",
+    "version": "0.4.0",
+    "tags": "查询 会员总量 供应量 getTotalSupply",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L695-L703",
+    "text": "  /**\n   * Get total supply of memberships\n   * @returns Total supply (0 if no tokens minted yet)\n   */\n  @ensureContractDeployed\n  async getTotalSupply(): Promise<bigint> {\n    try {\n      const supply = await (await this.getContract()).totalSupply();\n      return BigInt(supply);"
+  },
+  {
+    "id": "sdk-snapshot",
+    "version": "0.4.0",
+    "tags": "创建 快照 createSnapshot SnapshotCreated",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L431-L456",
+    "text": "   * 1. Execute the createSnapshot transaction\n   * 2. Parse the SnapshotCreated event from receipt to get snapshot ID\n   * 3. This avoids race conditions and extra RPC calls\n   *\n   * @returns Snapshot ID\n   */\n  @ensureContractDeployed\n  async createSnapshot(): Promise<bigint> {\n    await this.ensureNetwork();\n    const contract = await this.getContract();\n\n    try {\n      // Execute createSnapshot transaction\n      // this.logger.info('Sending createSnapshot transaction...');\n      const tx: ContractTransactionResponse = await contract.createSnapshot();\n\n      // this.logger.info(`Snapshot transaction sent: ${tx.hash}. Waiting for confirmation...`);\n      const receipt = await tx.wait();\n      if (!receipt) {\n        throw new SDKError('Transaction receipt not available', 'TX_RECEIPT_ERROR');\n      }\n\n      // this.logger.info(`Transaction confirmed in block ${receipt.blockNumber}`);\n      // Parse snapshot ID from SnapshotCreated event\n      const snapshotId = await this.parseSnapshotCreatedEvent(receipt);\n      // this.logger.info(`✓ Snapshot created successfully. Snapshot ID: ${snapshotId}`);"
+  },
+  {
+    "id": "sdk-check",
+    "version": "0.4.0",
+    "tags": "查询 快照 成员 判断 isMemberInSnapshot",
+    "source": "https://github.com/DataDanceChain/DDC-Market-SDK/blob/38cc6ac5ee841f02b1825021f93c8d4ea7ae8f53/src/membership/MembershipManager.ts#L788-L811",
+    "text": "  async isMemberInSnapshot(snapshotId: bigint, addressHash: string): Promise<boolean> {\n    if (snapshotId === undefined || snapshotId === null) {\n      throw new SDKError('Snapshot ID is required', 'INVALID_PARAMETER', { snapshotId });\n    }\n\n    if (!addressHash || !addressHash.trim()) {\n      throw new SDKError('Address hash is required', 'INVALID_PARAMETER', { addressHash });\n    }\n\n    const contract = await this.getContract();\n\n    try {\n      const isMember = await contract.isMemberInSnapshot(snapshotId, addressHash);\n      return isMember;\n    } catch (error: any) {\n      if (error instanceof SDKError) throw error;\n\n      this.logger.error('Failed to check member in snapshot:', error.message);\n\n      if (error.code === 'CALL_EXCEPTION') {\n        return false;\n      }\n\n      throw new SDKError("
+  }
+]

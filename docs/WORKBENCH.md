@@ -1,0 +1,47 @@
+# 商户工作台 · 整合验收
+
+一个页面使用同一条查询路径 `/api/agent/query` → `/agent/query`。每次成功读取仅调用一次业务工具，分析节点另记为 `analyze`。拒绝、澄清、模型超时均不生成业务结论。分析失败时仍保留原工具证据。
+
+| 任务 | 证据与边界 | 来源草稿 |
+| --- | --- | --- |
+| 核对 Membership 交易 | 31337 模拟回执与指定事件流。检查代币编号、水位和区块，索引进度不明时保留未知 | #14、#15 |
+| 核对支付与核销 | 固定的本地链订单，核销中断后只复查原付款，不自动补扣 | #15、#16 |
+| 查询 SDK 知识库 | 0.4.0 源码固定在 SDK 提交 `38cc6ac5`，返回原文、版本、文件行号及摘要。模型只从候选引用中选择。生成接入清单仍使用演示版本 | #11、#12 |
+| 自然语言问答 | 本机 Qwen 选择上述四个只读工具之一。参数绑定所选数据，拒绝签名、跨商户及重发请求 | #17 |
+| DDC-Dev 对账 | 独立选择已知公开交易，服务端校验 44508 和创世块。禁用任意哈希、RPC 地址和钱包参数 | #10、#13 |
+| 结果与证据 | 展示主线分析子代理的规则结论和来源。启用自托管 Langfuse 时显示 Trace ID，追踪只上传受限状态字段 | #18、#19 和主线 #20–22 |
+
+## 启动
+
+使用 Python 3.12 虚拟环境和 Node 24，在仓库根目录构建。默认可离线运行。Docker Compose 入口见 [README](../README.md)，容器默认不共享宿主模型、凭据或追踪。
+
+```bash
+python -m pip install -r requirements.lock -r requirements-bdd.lock -r requirements-langfuse.lock
+npm ci --prefix web
+npm run build --prefix web
+python -m uvicorn merchant_mvp.api:app --host 127.0.0.1 --port 8000
+```
+
+在第二个终端运行 `npm run start --prefix web -- --hostname 127.0.0.1`，打开[商户工作台](http://127.0.0.1:3000)。
+
+- 本机模型按[规划器说明](P17-LOCAL-PLANNER.md)准备。可分别复制 `config/planner.example.toml` 和 `config/llm.example.toml` 到对应的 `.local.toml`，用 `enabled = true` 开启意图选择和 SDK 引用筛选。后者还需要本机 bge-m3。模型不可用时，SDK 保留关键词引用并标记回退。请勿输入密钥或用户隐私。
+- 启用[本机 Langfuse](LANGFUSE.md)时用其 API 启动命令替换上面的 uvicorn，并按该文档切换前端端口。已有实例可给 uvicorn 进程配置 `MERCHANT_LANGFUSE_ENABLED=1` 和 `MERCHANT_LANGFUSE_ENV_FILE` 指向原有的 agent.env，无需复制密钥。
+- 需要只读测试网时，启动 API 前设置 `MERCHANT_DDC_READONLY=1`。页面只在点击运行后查询。确认页和钱包工具仍在[独立目录](../scripts/membership/README.md)，API 镜像仅引入对账函数。不得公开暴露未鉴权服务。
+
+## 验收
+
+```bash
+python -m unittest discover -s tests -v
+python -m merchant_mvp.evaluate
+python -m behave bdd --no-capture
+bash scripts/run-smoke.sh
+bash bdd/run-web.sh
+```
+
+以上两个脚本需使用空闲端口。固定 BDD 隔离模型、追踪与公网查询。CI 另启数据库、检索、队列和对象存储测试。新订单与断点恢复见[随机交易和故障注入](../bdd/README.md)，只用独立 Anvil。真实模型回归和评分见[追踪验收](LANGFUSE.md)。
+
+已启用测试网时，运行 `python scripts/check-workbench-ddc.py 3000`，将 3000 改为实际 Web 端口。结果保存至 `artifacts/ddc-*.json`。
+
+1. Membership 依据[公开样本](../data/membership_ddc_dev.json)比对部署输入与运行时代码的 SHA-256、发卡输入、所有者、总量、持有人、区块及两侧事件。合约状态取查询时的 latest，后续变更可能导致重新核验不通过。此样本直接部署，不能证明工厂登记或商户后台查回。
+2. DDCTEST 部署双方均无日志时单列 `deployment_consistent_no_logs`。必须另用事件样本证明非空日志按内容及次数匹配。
+3. 失败回执、目标不符、未查到、日志缺失或差异与服务不可用分别报告。没有验证最终性，不据此重发。
