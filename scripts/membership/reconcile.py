@@ -7,6 +7,12 @@ import re
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
+if __package__:
+    from .log_identity import LogConflict, LogIdentity
+else:  # The standalone wallet verifier is launched from scripts/membership.
+    from log_identity import LogConflict, LogIdentity
+
+
 RPC = "https://dev-exp-alpha.datadance.co/eth/rpc"
 EXPLORE = "https://dev-exp-alpha.datadance.co/api/v1"
 GENESIS = "0x957f16f5e222ab4696ffc9b97b8bcfae9cb59a3f8caa53eef194435e931c391f"
@@ -68,7 +74,7 @@ def quantity(s):
     return int(s, 16)
 
 
-def logs(items, address, indexed=False):
+def logs(items, address, identity, indexed=False):
     require(isinstance(items, list), "invalid_logs")
     result = Counter()
     for item in items:
@@ -77,6 +83,7 @@ def logs(items, address, indexed=False):
         require(isinstance(log, dict), "invalid_log")
         if field(log.get("address"), 20) != address:
             continue
+        identity.check(item, log)
         topics = log.get("topics")
         require(log.get("removed", False) is False and isinstance(topics, list)
                 and len(topics) <= 4, "invalid_topics")
@@ -131,11 +138,12 @@ def reconcile(pair, spec, send=post):
                 require("to" in tx and tx["to"] is None, "not_deployment")
             else:
                 require(field(tx.get("to"), 20) == address and field(tx.get("from"), 20) == owner
-                        and height >= records[0][2], "wrong_target_or_caller")
-            events = logs(r.get("logs"), address)
+                        and height >= records[0][1].height, "wrong_target_or_caller")
+            identity = LogIdentity(digest, block_hash, height)
+            events = logs(r.get("logs"), address, identity)
             if name == "mint":
                 require(events == Counter({(tuple(spec["topics"]), "0x"): 1}), "unexpected_transfer")
-            records.append((name, digest, height, events))
+            records.append((name, identity, events))
             report[name + "_block"] = height
         stage = "contract"
         require(matches(rpc("eth_getCode", address, "latest"), spec, "runtime"), "wrong_runtime")
@@ -144,7 +152,8 @@ def reconcile(pair, spec, send=post):
             result = rpc("eth_call", {"to": address, "data": spec[selector]}, "latest")
             require(field(result, 32) == expected, "wrong_" + selector)
         report["rpc_verified"] = True
-        for name, digest, height, events in records:
+        for name, identity, events in records:
+            digest, height = identity.tx, identity.height
             stage = name + "_explore"
             detail = explore("/transaction/of/hash/" + digest, {})
             require(detail is not None, "index_state_unknown")
@@ -156,9 +165,12 @@ def reconcile(pair, spec, send=post):
                     and all(type(page.get(k)) is int for k in ("Total", "Page", "PageSize"))
                     and page["Page"] == 0 and 0 < page["PageSize"] <= 200
                     and len(page["Rows"]) == page["Total"] <= page["PageSize"], "incomplete_page")
-            actual = logs(page["Rows"], address, indexed=True)
+            actual = logs(page["Rows"], address, identity, indexed=True)
             require(actual == events, "logs_differ" if actual else "target_logs_missing")
             report[name + "_logs"] = sum(actual.values())
         return dict(report, outcome="matched")
+    except LogConflict as exc:
+        return dict(report, outcome="log_identity_conflict", stage=stage, reason=str(exc),
+                    source="explore" if stage.endswith("_explore") else "rpc")
     except VerificationError as exc:
         return dict(report, outcome="not_verified", stage=stage, reason=str(exc))

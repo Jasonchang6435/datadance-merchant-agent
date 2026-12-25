@@ -88,6 +88,8 @@ jobs:
       - run: bash scripts/run-smoke.sh
       - name: Run deterministic API scenarios
         run: python -m behave bdd --format progress --no-capture
+      - name: Reject conflicting log metadata, wrong recipients and unsupported networks
+        run: python -m behave evaluations/evidence --format progress --no-capture
       - name: Replay local merchant journeys through Next.js and the Agent
         run: bash bdd/run-web.sh
       - name: Run offline multi-wallet self-test

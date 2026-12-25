@@ -40,3 +40,20 @@ def request_network(ctx, sample):
 @then("请求在调用工具前被拒绝")
 def rejected(ctx):
     assert ctx.rejection.status_code == 422 and "ddc_sample_unavailable" in ctx.rejection.text
+
+
+@when("使用工作台默认链与交易选择错链")
+def select_wrong_chain(ctx):
+    config = ctx.client.get("/agent/fixtures").raise_for_status().json()
+    payload = {"task": "diagnose", "scenario": "wrong_chain",
+               "chain_id": config["chain_id"], "tx_hash": config["tx_hash"]}
+    ctx.requests_seen.append(payload)
+    ctx.network_report = ctx.client.post("/agent/query", json=payload).raise_for_status().json()
+
+
+@then("工作台拒绝给出发卡结论且没有读取回执")
+def unsupported(ctx):
+    result = ctx.network_report["result"]
+    assert result["chain_status"] == "wrong_chain" and not result["evidence"]
+    assert result["membership_status"] == result["explorer_status"] == "not_checked"
+    assert "不支持" in ctx.network_report["conclusion"]["summary"]

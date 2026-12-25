@@ -16,3 +16,7 @@ Feature: 工作台按来源核验，默认不发出网络请求
       | membership |
       | deployment |
       | event      |
+
+  Scenario: 用户保留默认网络并选择错链演示
+    When 使用工作台默认链与交易选择错链
+    Then 工作台拒绝给出发卡结论且没有读取回执

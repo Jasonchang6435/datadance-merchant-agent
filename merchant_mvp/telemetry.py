@@ -87,7 +87,7 @@ def summary(report):
             "completed", "payment_pending", "payment_failed", "redeem_pending", "paid_pending_redeem",
             "review_required", "cited", "insufficient_evidence", "checklist_available", "unknown_version",
             "confirmed", "unknown", "pending", "confirming", "reverted", "not_found", "unavailable",
-            "wrong_chain", "not_checked", "mint_observed", "not_observed", "visible", "behind", "mismatch",
+            "wrong_chain", "not_checked", "mint_observed", "recipient_mismatch", "not_observed", "visible", "behind", "mismatch",
         }:
             values[key] = result[key]
     return values

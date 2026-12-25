@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir -c requirements.lock -r requirements-langfuse.loc
     && groupadd -g 10001 merchant && useradd -r -u 10001 -g merchant merchant
 COPY merchant_mvp ./merchant_mvp
 COPY data ./data
-COPY scripts/membership/reconcile.py ./scripts/membership/
+COPY scripts/membership/reconcile.py scripts/membership/log_identity.py ./scripts/membership/
 USER 10001:10001
 EXPOSE 8000
 CMD ["python","-m","uvicorn","merchant_mvp.api:app","--host","0.0.0.0","--port","8000"]

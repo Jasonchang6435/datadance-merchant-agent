@@ -7,6 +7,7 @@ import tomllib
 import httpx
 
 from . import telemetry
+from .analysis_subagent import render_conclusion
 
 CONFIG = Path(__file__).resolve().parents[1] / "config/planner.local.toml"
 URL = "http://127.0.0.1:11434/api/chat"
@@ -136,15 +137,8 @@ def answer(tool, result):
     if tool == "checkout":
         return result["next_step"] + " 请勿重复付款或核销。"
     if tool == "diagnose":
-        if result["membership_status"] == "mint_observed":
-            status = {"visible": "索引记录一致", "behind": "索引仍在追赶",
-                      "mismatch": "索引记录不一致", "unknown": "索引状态未知"}
-            text = "已观察到会员发卡事件，" + status[result["explorer_status"]]
-        else:
-            text = {"reverted": "交易执行失败", "pending": "交易仍在等待回执",
-                    "not_found": "当前来源未找到该交易", "wrong_chain": "链 ID 不匹配",
-                    "unavailable": "回执服务不可用"}.get(result["chain_status"], "没有足够证据确认发卡")
-        return text + "。请勿重发交易。"
+        summary = render_conclusion(tool, result).summary
+        return summary + " 请勿重发交易。"
     if tool == "knowledge":
         return result["citations"][0]["excerpt"] if result["citations"] else "当前版本缺少可引用资料。"
     return "、".join(result["checklist"]) if result["source"] else "未找到该版本的接入清单。"

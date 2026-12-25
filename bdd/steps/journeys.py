@@ -119,6 +119,7 @@ def check_evidence(c, h, result):
         assert rule["contract"] == c.network.membership_contract and rule["basis"] == evidence[0]["id"]
         token = c.members[h]
         expected = str(token) if token >= 2**53 else token
+        assert rule["recipient_status"] == "matched", h
         assert rule["token_ids"] == [expected], (h, rule["token_ids"], expected)
         assert evidence[0]["detail"]["logs"][0]["token_id"] == expected, h
         if result["explorer_status"] == "visible":

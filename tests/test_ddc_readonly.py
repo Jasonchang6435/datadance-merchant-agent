@@ -1,35 +1,10 @@
 import unittest
-from copy import deepcopy
 
+from bdd.ddc_samples import TokenSample
 from merchant_mvp import ddc_readonly as d
 
 
-class ReconciliationTest(unittest.TestCase):
-    def setUp(self):
-        self.calls = []
-        log = {"address": d.TOKEN, "topics": ["0x" + "ab" * 32], "data": "0x02"}
-        self.rpc = {
-            "eth_chainId": d.CHAIN_ID,
-            "eth_getBlockByNumber": {"number": "0x0", "hash": d.GENESIS},
-            "eth_getTransactionReceipt": {
-                "transactionHash": d.TX, "blockNumber": "0x2a", "blockHash": "0x" + "1a" * 32,
-                "status": "0x1", "contractAddress": d.TOKEN, "logs": [log],
-            },
-        }
-        self.detail = {"code": 0, "data": {"c_tx_hash": d.TX, "c_block": "42", "c_status": 1}}
-        self.logs = {"code": 0, "data": {"Rows": [{"c_logs": deepcopy(log)}], "Total": 1, "Page": 0, "PageSize": 20}}
-
-    def send(self, url, body):
-        self.calls.append((url, body))
-        if url == d.RPC:
-            return {"jsonrpc": "2.0", "id": 1, "result": self.rpc[body["method"]]}
-        tx = self.detail["data"]["c_tx_hash"] if self.detail.get("data") else d.TX
-        if url == d.EXPLORE + "/transaction/of/hash/" + tx and body == {}:
-            return self.detail
-        if url == d.EXPLORE + "/logs/in/transaction/" + tx and body == {"page": 0}:
-            return self.logs
-        raise AssertionError("unexpected request")
-
+class ReconciliationTest(TokenSample, unittest.TestCase):
     def test_match_is_not_finality(self):
         report = d.reconcile(self.send)
         self.assertEqual((report["outcome"], report["token_log_count"], report["finality"]), ("matched", 1, "not_checked"))

@@ -11,11 +11,16 @@ type Data = {outcome?:string; stage?:string; selection?:string; deploy_block?:nu
   deploy_logs?:number; mint_logs?:number; block_height?:number; rpc_token_logs?:number; explore_token_logs?:number;
   order_id?: string; next_step?: string; resend_allowed?: boolean;
   attempts?: {step:string; block:number|null; tx_hash:string; status:0|1|null}[];
-  reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
+  recipient_status?: "matched"|"mismatch"|"unverified"|"not_checked"; reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
   status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
 type Conclusion = {summary: string; key_findings: string[]; recommended_actions: string[]; confidence: number; source: string; latency_ms?: number};
 type Report = {mode:string; conclusion?: Conclusion | null; langfuse_trace_id?:string; langfuse_url?:string; planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
-const scenarios: Record<string,string> = {behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
+const scenarios: Record<string,string> = {wrong_chain:"模拟所选网络不受支持", behind:"索引落后", unknown:"无水位，无法判断", mismatch:"索引已覆盖但缺记录", visible:"已查到记录", reverted:"交易失败", pending:"等待回执"};
+
+const recipientLabels = {
+  matched:"接收者与订单一致", mismatch:"接收者与订单不符，请人工核查",
+  unverified:"未核实目标顾客", not_checked:"未核对"
+};
 
 const checkoutStates: Record<string,string> = {
   payment_pending:"支付待核实", payment_failed:"支付失败", paid_pending_redeem:"已付款，待核销",
@@ -158,6 +163,8 @@ export default function Workbench() {
             <option>fixture-v1</option><option>fixture-v2</option><option>unavailable</option>
       </select></label>}
       {task==="knowledge" && <label>问题<input required maxLength={320} value={question} onChange={e=>{clear();setQuestion(e.target.value);}}/></label>}
+      {(task==="diagnose" || task==="chat") && scenario==="wrong_chain" &&
+        <small>会员错链演示保留所选 Chain ID，模拟网络不受支持，不查询会员回执或索引。</small>}
       <button disabled={loading || !fixtures || (task==="chat" && !fixtures.local_planner) || (task==="reconcile" && !fixtures.ddc.enabled)}>{loading ? "查询中…" : "运行只读检查"}</button>
     </form>
     <section aria-live="polite">
@@ -189,7 +196,7 @@ export default function Workbench() {
           <code>{a.tx_hash}</code>
         </details>)}
       </>}
-      {result?.chain_status && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd><dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
+      {result?.chain_status && <><p>{result.reason}</p><dl><dt>链上状态</dt><dd>{result.chain_status}</dd><dt>会员事件</dt><dd>{result.membership_status}</dd>{result.recipient_status && <><dt>发卡目标</dt><dd>{recipientLabels[result.recipient_status]}</dd></>}<dt>Explorer</dt><dd>{result.explorer_status}</dd></dl></>}
       {result?.checklist && (result.checklist.length ? <><ol>{result.checklist.map(item=><li key={item}>{item}</li>)}</ol><p>来源：<code>{result.source}</code></p></> : <p>该 SDK 版本没有可核验资料。</p>)}
       {result?.evidence?.map(f=><details key={f.id}><summary>{f.id} · {f.observed_at}</summary><code>{f.source}</code><pre>{JSON.stringify(f.detail,null,2)}</pre></details>)}
       {result?.citations?.map(c=><article key={c.chunk_id}><pre>{c.excerpt}</pre>

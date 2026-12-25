@@ -7,6 +7,8 @@ from collections import Counter
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from scripts.membership.log_identity import LogConflict, LogIdentity
+
 RPC = "https://dev-exp-alpha.datadance.co/eth/rpc"
 EXPLORE = "https://dev-exp-alpha.datadance.co/api/v1"
 CHAIN_ID = "0xaddc"
@@ -83,7 +85,7 @@ def number(value, rpc=False):
     raise Unavailable("invalid_explore_number")
 
 
-def token_logs(rows, indexed):
+def token_logs(rows, indexed, identity):
     if not isinstance(rows, list):
         raise Unavailable("invalid_log_list")
     selected = Counter()
@@ -95,6 +97,7 @@ def token_logs(rows, indexed):
             raise Unavailable("invalid_log_entry")
         if normal_hex(log.get("address"), 20) != TOKEN:
             continue
+        identity.check(row, log)
         topics = log.get("topics")
         if not isinstance(topics, list) or len(topics) > 4 or log.get("removed", False) is not False:
             raise Unavailable("invalid_log_topics_or_removed")
@@ -102,7 +105,8 @@ def token_logs(rows, indexed):
     return selected
 
 
-def explore_logs(send, tx=TX):
+def explore_logs(send, identity):
+    tx = identity.tx
     all_rows = []
     total = None
     for page in range(MAX_PAGES):
@@ -121,7 +125,7 @@ def explore_logs(send, tx=TX):
             raise Unavailable("incomplete_explore_pagination")
         all_rows.extend(rows)
         if len(all_rows) == total:
-            return token_logs(all_rows, True)
+            return token_logs(all_rows, True, identity)
     raise Unavailable("explore_log_page_limit")
 
 
@@ -153,7 +157,8 @@ def reconcile(send=post, *, sample="deployment"):
                         else "event_target_mismatch")
         block = number(receipt.get("blockNumber"), rpc=True)
         result.update(block_height=block, rpc_block_hash=normal_hex(receipt.get("blockHash"), 32))
-        expected = token_logs(receipt.get("logs"), False)
+        identity = LogIdentity(tx, result["rpc_block_hash"], block)
+        expected = token_logs(receipt.get("logs"), False, identity)
         stage = "explore"
         detail = explore_call("/transaction/of/hash/" + tx, {}, send)
         if detail is None:
@@ -163,7 +168,7 @@ def reconcile(send=post, *, sample="deployment"):
         if (normal_hex(detail.get("c_tx_hash"), 32) != tx
                 or number(detail.get("c_block")) != block or number(detail.get("c_status")) != 1):
             return dict(result, outcome="observations_differ_cause_unknown")
-        actual = explore_logs(send, tx)
+        actual = explore_logs(send, identity)
         result.update(rpc_token_logs=sum(expected.values()), explore_token_logs=sum(actual.values()))
         if sample == "deployment" and not expected and not actual:
             return dict(result, outcome="deployment_consistent_no_logs")
@@ -172,6 +177,8 @@ def reconcile(send=post, *, sample="deployment"):
             return dict(result, outcome="log_evidence_incomplete_or_different_index_state_unknown",
                         reason="token_logs_missing" if missing else "token_logs_differ")
         return dict(result, outcome="matched", token_log_count=sum(expected.values()))
+    except LogConflict as exc:
+        return dict(result, outcome="log_identity_conflict", reason=str(exc), source=stage, stage=stage)
     except Unavailable as exc:
         return dict(result, outcome=f"{stage}_unavailable", reason=str(exc))
 

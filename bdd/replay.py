@@ -28,11 +28,17 @@ class Campaign:
         # Index expectation comes from the SDK order ledger, independently of the topics.
         self.members = {o["membershipHash"]: int(o["memberTokenId"])
                         for o in self.data["orders"] if "membershipHash" in o}
+        self.order_mints = {
+            o["membershipHash"]: (int(o["memberTokenId"]),
+                                  "0x" + keccak(self.data["users"][o["buyer"]].encode()).hex())
+            for o in self.data["orders"] if "membershipHash" in o
+        }
         self.network = Network(31337, self.data["targets"]["membership"].lower(), ABI, 1)
 
     def service(self, scenario):
         ports = ReplayPorts(self, scenario)
-        return MembershipService(self.network, ports, ports)
+        network = None if scenario == "wrong_chain" else self.network
+        return MembershipService(network, ports, ports, order_mints=self.order_mints)
 
 
 class ReplayPorts:

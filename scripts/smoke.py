@@ -33,7 +33,17 @@ for name in ("behind", "unknown", "mismatch", "visible"):
     state = result["result"]["explorer_status"]
     assert state == {"behind":"behind","unknown":"unknown","mismatch":"mismatch","visible":"visible"}[name], (name,state)
     assert {"fixture.chain", "fixture.explorer"} <= {e["id"] for e in result["result"]["evidence"]}
+    if name in ("visible", "behind"):
+        assert result["result"]["recipient_status"] == "unverified"
+        assert "未核实目标" in result["conclusion"]["summary"]
     cases[name] = state
+
+wrong = json.loads(read("/api/agent/query", {
+    "task": "diagnose", "chain_id": fixtures["chain_id"],
+    "tx_hash": fixtures["tx_hash"], "scenario": "wrong_chain",
+}))
+assert wrong["result"]["chain_status"] == "wrong_chain" and not wrong["result"]["evidence"]
+assert "不支持" in wrong["conclusion"]["summary"]
 
 checkout = fixtures["checkout"]
 for scene, expected in (("paid", "paid_pending_redeem"), ("duplicate", "completed")):
