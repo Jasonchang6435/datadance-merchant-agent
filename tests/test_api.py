@@ -1,6 +1,6 @@
 import unittest
 from fastapi.testclient import TestClient
-from merchant_mvp.api import app
+from merchant_mvp.api import app, _wire_evidence
 from merchant_mvp.fixtures import TX
 
 class ApiTests(unittest.TestCase):
@@ -18,6 +18,14 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(res.status_code, 200)
                 self.assertEqual(res.json()["explorer_status"], scenario)
                 self.assertEqual(res.json()["chain_status"], "confirmed")
+
+    def test_token_precision_at_the_json_boundary(self):
+        safe, large, maximum = 2**53 - 1, 2**53, 2**256 - 1
+        raw = {"logs": ({"token_id": maximum},), "token_ids": [safe, large, large + 1]}
+        encoded = _wire_evidence(raw)
+        self.assertEqual(encoded["logs"][0]["token_id"], str(maximum))
+        self.assertEqual(encoded["token_ids"], [safe, str(large), str(large + 1)])
+        self.assertEqual(raw["logs"][0]["token_id"], maximum)
 
     def test_invalid_inputs_are_422(self):
         for bad in ({"chain_id": True}, {"chain_id": "31337"}, {"tx_hash": "abc"},

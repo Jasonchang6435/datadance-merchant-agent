@@ -1,0 +1,120 @@
+{
+  "order": {
+    "id": "local-checkout-1",
+    "chain": 31337,
+    "buyer": "0x4c90c00d6182b766fb48c59f08e0c3fe26f0914b",
+    "merchant": "0x05a9966666dd37efd8f3c7bc6510feebfc83f58f",
+    "currency": "0x8e47b87af5295d63856e27a514fe6949eec2aa8c",
+    "coupon": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+    "token": "34292677818738219109491459859185806450664928046993793162",
+    "holder": "0xc87a51167573ac369b1c926a1fe752ea9664f1c7f955d947b89fb878e0233b9d",
+    "amount": "1000000000000000000"
+  },
+  "attempts": {
+    "payFailed": {
+      "orderId": "local-checkout-1",
+      "step": "pay",
+      "hash": "0x285d494fc2682cd64ff5a5aeaabad3a57753a124dd08ea0e3816dd614e9df2ab",
+      "receipt": {
+        "chain": 31337,
+        "hash": "0x285d494fc2682cd64ff5a5aeaabad3a57753a124dd08ea0e3816dd614e9df2ab",
+        "sender": "0x4c90c00d6182b766fb48c59f08e0c3fe26f0914b",
+        "target": "0x8e47b87af5295d63856e27a514fe6949eec2aa8c",
+        "block": 6,
+        "blockHash": "0x1836277f39eab157b1a81211d9b5e8f150659513a0a8665539edfd5bb59f4612",
+        "status": 0,
+        "logs": []
+      }
+    },
+    "pay": {
+      "orderId": "local-checkout-1",
+      "step": "pay",
+      "hash": "0x2a26571396412f1ca4ba549568e130b2346bae70eb7ab684229b5b1e4d876120",
+      "receipt": {
+        "chain": 31337,
+        "hash": "0x2a26571396412f1ca4ba549568e130b2346bae70eb7ab684229b5b1e4d876120",
+        "sender": "0x4c90c00d6182b766fb48c59f08e0c3fe26f0914b",
+        "target": "0x8e47b87af5295d63856e27a514fe6949eec2aa8c",
+        "block": 8,
+        "blockHash": "0xe1fc8c1d942c124348539c3629aff978b0e492b70f80635dcae4c0e310acd234",
+        "status": 1,
+        "logs": [
+          {
+            "address": "0x8e47b87af5295d63856e27a514fe6949eec2aa8c",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000004c90c00d6182b766fb48c59f08e0c3fe26f0914b",
+              "0x00000000000000000000000005a9966666dd37efd8f3c7bc6510feebfc83f58f"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000"
+          }
+        ]
+      }
+    },
+    "redeemFailed": {
+      "orderId": "local-checkout-1",
+      "step": "redeem",
+      "hash": "0xaf65ed348b00711449aa96df0e3e65206085ad7267494bfad250142c97703ab4",
+      "receipt": {
+        "chain": 31337,
+        "hash": "0xaf65ed348b00711449aa96df0e3e65206085ad7267494bfad250142c97703ab4",
+        "sender": "0x05a9966666dd37efd8f3c7bc6510feebfc83f58f",
+        "target": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+        "block": 9,
+        "blockHash": "0xbf7bb5d3ff55c844083a1beae86ed480309f9a16aca0874e6e19489c2e071ebd",
+        "status": 0,
+        "logs": []
+      }
+    },
+    "redeem": {
+      "orderId": "local-checkout-1",
+      "step": "redeem",
+      "hash": "0xb3d19d97a8f44e7e85d1bc47a8253997d77a89365a912ddb1403491960b144b3",
+      "receipt": {
+        "chain": 31337,
+        "hash": "0xb3d19d97a8f44e7e85d1bc47a8253997d77a89365a912ddb1403491960b144b3",
+        "sender": "0x05a9966666dd37efd8f3c7bc6510feebfc83f58f",
+        "target": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+        "block": 10,
+        "blockHash": "0xfa2ed9f525b9e4369f20507628ed267490c932d3080f565bd944bb51cdc05c57",
+        "status": 1,
+        "logs": [
+          {
+            "address": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+            "topics": [
+              "0xa5c22335f168b718fdcc08b3849a0a68bdd936ac5af8e61aad32d285bdecfd72",
+              "0x000000000000000001660842539f7985318b8d6c7b9a75f5207465e6e4ca608a",
+              "0xc87a51167573ac369b1c926a1fe752ea9664f1c7f955d947b89fb878e0233b9d"
+            ],
+            "data": "0x"
+          },
+          {
+            "address": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+            "topics": [
+              "0xbc7a322f72742a0c810e1f76615f57ed3a5bbfcbd956d3d451b3158968faace9",
+              "0xc87a51167573ac369b1c926a1fe752ea9664f1c7f955d947b89fb878e0233b9d",
+              "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "0x000000000000000001660842539f7985318b8d6c7b9a75f5207465e6e4ca608a"
+            ],
+            "data": "0x"
+          }
+        ]
+      }
+    },
+    "duplicate": {
+      "orderId": "local-checkout-1",
+      "step": "redeem",
+      "hash": "0x780a1049e4e2b5d3fb0f761dcfc515b1a678240e1afe1ae4232fa076a4ef59d7",
+      "receipt": {
+        "chain": 31337,
+        "hash": "0x780a1049e4e2b5d3fb0f761dcfc515b1a678240e1afe1ae4232fa076a4ef59d7",
+        "sender": "0x05a9966666dd37efd8f3c7bc6510feebfc83f58f",
+        "target": "0x2e0d1e9b118e45946b6d39051555ed06b243e7da",
+        "block": 11,
+        "blockHash": "0x5e2e563761d05f1f5b37f4cb8aa84db84c3d2257b8fcf3735affff115a232a63",
+        "status": 0,
+        "logs": []
+      }
+    }
+  }
+}

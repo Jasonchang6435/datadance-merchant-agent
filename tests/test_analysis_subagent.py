@@ -62,3 +62,12 @@ def test_llm_timeout_falls_back():
 
     subagent = AnalysisSubagent(llm=slow, timeout_seconds=0.05)
     assert subagent.run("diagnose", BEHIND)["source"] == "fallback"
+
+
+def load_tests(loader, tests, pattern):
+    """Include the module-level test functions in unittest discovery used by CI."""
+    import unittest
+    for name, case in globals().items():
+        if name.startswith("test_") and callable(case):
+            tests.addTest(unittest.FunctionTestCase(case))
+    return tests

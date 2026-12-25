@@ -1,6 +1,8 @@
-# DataDance Merchant Agent · 第一批 MVP（P00 + P01）
+# DataDance Merchant Agent · 商户只读工作台
 
-个人作品，不是 DataDance 官方产品。当前只是 **Membership 只读对账核心**，不是已接好生产的 Agent。所有输入和来源均为合成 fixture，无 RPC、Explorer、钱包、签名、模型、数据库或云服务调用。不修改现有 DataDance GitHub 仓库。
+个人项目，仅供本机验证。默认使用合成订单和会员记录，可查询固定版本的 SDK 源码。可按需启用本机模型、自托管 Langfuse 和三组 DDC-Dev 公开样本。工作台没有签名、付款或广播入口。尚未实现生产身份认证与租户隔离。
+
+[统一工作台与验收步骤](docs/WORKBENCH.md) · [商户 BDD](bdd/README.md) · [本机追踪](docs/LANGFUSE.md)
 
 ## 不用任何依赖：运行离线 Demo
 需要 Python 3.10+，进入解压后的仓库根目录执行：
@@ -23,7 +25,7 @@ python3 -m unittest discover -s tests -p test_core.py -v
 ~~~bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.lock -r requirements-bdd.lock -r requirements-langfuse.lock
 python -m unittest discover -s tests -v
 python -m uvicorn merchant_mvp.api:app --host 127.0.0.1 --port 8000
 ~~~
@@ -35,7 +37,6 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 - docs/PROJECT_SPEC.md：范围、证据、端口和接口；docs/ADR-001-scope.md：为什么先 fixture。
 - docs/acceptance-matrix.md：正常、失败和不确定场景。
 - merchant_mvp/core.py：可单测规则；fixtures.py：离线数据与适配器；cli.py / api.py：真实入口。
-- 下一批才做 P02（商户工作台、LangGraph 和只读工具）。Token/RBAC/审批留给 P03，不把模拟对账误写成已集成。
 
 
 ## P02 商户工作台（只读演示）
@@ -45,7 +46,7 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 运行后端：`python -m uvicorn merchant_mvp.api:app --host 127.0.0.1 --port 8000`。
 另开终端运行前端：`npm run start --prefix web -- --hostname 127.0.0.1`，打开 http://127.0.0.1:3000。
 
-`bash scripts/run-smoke.sh` 会启动两个本地进程，验证 HTML、工作台代理、四种 Explorer 结果、SDK 证据与写入拒绝，结束即关闭进程。若端口占用，可设置 `API_PORT` 和 `WEB_PORT`。CI 打包源码、样例输出与冒烟结果，不是常驻部署。工作台仅用于合成数据；不含用户身份验证或真实模型，不应该公开绑定或接入生产数据。
+`bash scripts/run-smoke.sh` 会启动两个本地进程，验证 HTML、工作台代理、四种 Explorer 结果、SDK 证据与写入拒绝，结束即关闭进程。若端口占用，可设置 `API_PORT` 和 `WEB_PORT`。CI 打包源码、样例输出与冒烟结果，不是常驻部署。工作台只应绑定回环地址。
 
 ## 面试演示顺序
 
@@ -64,7 +65,7 @@ API 仅供本机演示。/docs 可查看请求；POST /onboarding/checks 输入 
 | P06 | [离线评测](docs/P06-EVALUATION.md) |
 | P07 | [可选 Neo4j 扩展](docs/ADR-007-optional-campaign-graph.md) |
 
-这是个人作品集，不是 DataDance 官方产品。Actions 启动的是一次性测试环境；没有持续运行的公网服务。模型、链数据、钱包、业务资料均是离线或合成模拟；真实 DDC/Explore 集成、企业账户和生产环境部署不在此演示范围。
+Actions 只启动一次性测试环境。企业账户与生产部署尚待验收。
 
 ## Docker 部署（默认离线工作台）
 
@@ -76,4 +77,20 @@ docker compose down
 
 可用 `MERCHANT_WEB_PORT=13000 docker compose up --build --wait` 改宿主端口。FastAPI 只在容器网络可达；Next.js 默认只绑定宿主回环地址。在远程主机运行时，建议通过 SSH 转发访问，不要直接公开没有登录保护的演示。完整 PostgreSQL、检索及异步组件的集成验证仍由项目 CI 启动；默认 Compose 是最小可运行工作台，不会启动生产数据库或写链。
 
-可从 `.env.example` 复制本地 `.env`，用于配置端口及测试网工具。测试网和本地钱包脚本见 [测试网准备](docs/TESTNET-SETUP.md)。工作台仍固定为合成数据；真实测试网检查需单独执行预检命令。
+可从 `.env.example` 复制本地 `.env`，用于配置端口及测试网工具。测试网和本地钱包脚本见 [测试网准备](docs/TESTNET-SETUP.md)。设置 `MERCHANT_DDC_READONLY=1` 后重启 API 可启用固定样本对账。
+
+## P15 商户随机交易与 BDD
+
+见[运行说明与验收边界](bdd/README.md)。在本地链生成交易，或通过工作台代理离线回放固定样本。
+
+## P16 支付与核销恢复
+
+在工作台选择“核对支付与核销”，通过原交易回执判断是否已付款、是否已核销以及何时需要人工处理。详见[本地故障测试与验收范围](bdd/README.md#p16-支付和核销中断)。
+
+## P17 本机模型问答
+
+[启用说明和真实模型 BDD](docs/P17-LOCAL-PLANNER.md)介绍如何使用本机 qwen3.5:4b 选择只读工具、核对答案与原始证据。默认关闭。
+
+## Langfuse 追踪与 BDD 评分
+
+按[接入说明](docs/LANGFUSE.md)启用可选服务端追踪，使用本机自托管 Langfuse OSS。在工作台查看 Trace ID，区分模型原始选择、应用改判和真实工具调用。默认关闭。

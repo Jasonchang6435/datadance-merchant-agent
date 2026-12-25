@@ -1,5 +1,7 @@
 services:
   api:
+    environment:
+      MERCHANT_DDC_READONLY: "${MERCHANT_DDC_READONLY:-0}"
     build:
       context: .
       dockerfile: docker/api.Dockerfile

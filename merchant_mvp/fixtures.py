@@ -1,6 +1,5 @@
 """Offline ports; all values are labeled synthetic, no network I/O."""
 from copy import deepcopy
-from dataclasses import replace
 from .core import EVENT, ZERO, Evidence, MembershipService, Network, Query
 
 TX = "0x" + "aa" * 32
@@ -86,9 +85,14 @@ class FixturePorts:
 
 def service(scenario: str) -> MembershipService:
     ports = FixturePorts(scenario)
-    return MembershipService(NETWORK, ports, ports)
+    # Simulate no supported network for this scenario. Preserve the caller's
+    # chain ID, and stop before either port even when given the UI default.
+    network = None if scenario == "wrong_chain" else NETWORK
+    return MembershipService(network, ports, ports)
 
 
 def fixture_query(scenario: str) -> Query:
-    return replace(QUERY, chain_id=1) if scenario == "wrong_chain" else QUERY
+    if scenario not in SCENARIOS:
+        raise ValueError("unknown fixture scenario")
+    return QUERY
 
