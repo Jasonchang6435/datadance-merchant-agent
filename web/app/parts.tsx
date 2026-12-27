@@ -23,9 +23,7 @@ export function Icon({name}:{name:string}) {
 }
 
 export function Mark() {
-  return <svg aria-hidden="true" className="mark" viewBox="0 0 48 48" fill="none">
-    <path d="M9 8h14a16 16 0 0 1 0 32H9l8-9h6a7 7 0 0 0 0-14H9z" fill="currentColor"/>
-    <path d="M4 20h20l-8 8H4z" fill="#38c8b7"/></svg>;
+  return <img className="mark" src="/ddc.png" width="34" height="34" alt=""/>;
 }
 
 export function Evidence({turn,number,shown,close}:{turn?:Turn;number:number;shown:boolean;close:()=>void}) {

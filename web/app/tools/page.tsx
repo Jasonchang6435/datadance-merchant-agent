@@ -87,7 +87,7 @@ export default function Workbench() {
   const result = report?.result;
   return <main className="tools"><a href="/">← 返回对话</a>
     <div className="eyebrow">DATADANCE · MERCHANT OPERATIONS</div>
-    <h1>商户工作台</h1>
+    <h1><img src="/ddc.png" width="38" height="38" alt="" style={{verticalAlign:"middle",marginRight:12}}/>商户工作台</h1>
     <div className="capabilities">
       <span>只读 · 无钱包</span>
       <span>SDK {fixtures?.sdk_version ?? "…"}</span>

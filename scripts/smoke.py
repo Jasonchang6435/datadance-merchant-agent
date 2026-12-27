@@ -1,5 +1,6 @@
 """Check the production Next.js entry point, its proxy, and FastAPI graph."""
 import json
+from pathlib import Path
 from http.cookiejar import CookieJar
 from urllib.request import build_opener, HTTPCookieProcessor
 import sys
@@ -24,7 +25,9 @@ for i in range(45):
             raise
         time.sleep(1)
 
-assert "商户工作台" in read("/").decode()
+home = read("/").decode()
+assert "商户工作台" in home and "/ddc.png" in home
+assert read("/ddc.png") == (Path(__file__).resolve().parents[1] / "web/public/ddc.png").read_bytes()
 cases = {}
 for name in ("behind", "unknown", "mismatch", "visible"):
     result = json.loads(read("/api/agent/query", {
