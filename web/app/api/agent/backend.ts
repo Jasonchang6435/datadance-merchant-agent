@@ -1,6 +1,6 @@
 export const base = () => process.env.MERCHANT_API_ORIGIN || "http://127.0.0.1:8000";
 
-export async function callBackend(path: "/agent/fixtures" | "/agent/query", body?: string) {
+export async function callBackend(path: "/agent/fixtures" | "/agent/query", body?: string, cookie?:string) {
   let task;
   try {
     task = body && JSON.parse(body)?.task;
@@ -12,12 +12,12 @@ export async function callBackend(path: "/agent/fixtures" | "/agent/query", body
   try {
     const response = await fetch(new URL(path, base()), {
       method: body === undefined ? "GET" : "POST",
-      headers: {"Content-Type": "application/json"},
+      redirect:"error", headers: {"Content-Type": "application/json", ...(cookie ? {cookie} : {})},
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(timeout),
     });
-    return Response.json(await response.json(), {status: response.status});
+    return Response.json(await response.json(), {status: response.status, headers:{"Cache-Control":"private, no-store"}});
   } catch {
     return Response.json({error: "backend_unavailable"}, {status: 503});
   }

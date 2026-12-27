@@ -7,7 +7,8 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import agent, dialog_answer, planner, telemetry, workbench
+from . import merchant_profile, agent, dialog_answer, planner, telemetry, workbench
+from .staff import Shop
 from .checkout import SCENES
 from .fixtures import SCENARIOS
 
@@ -54,6 +55,7 @@ class TurnState(TypedDict, total=False):
     reports: list[dict]
     subject: str
     follow: str
+    shop: Shop | None
     prompt: str
     turn: dict
 
@@ -67,7 +69,7 @@ FOLLOW = re.compile(
     r"(?:我|是|该|要|可以|应该|怎么|如何|办|做|处理|解决|操作|呢|啊|吗|嘛|呀|[ ，,？?！!。])*")
 SHORT = {"订单": "checkout", "支付": "checkout", "会员": "diagnose",
          "会员交易": "diagnose", "SDK": "knowledge", "接入清单": "onboarding"}
-SENSITIVE = re.compile(r"私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b", re.I)
+SENSITIVE = re.compile(r"ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b", re.I)
 DENY = re.compile(r"(?:其他|别的|另外|别家|另一家|所有|其它|跨)(?:的)?(?:店铺|商户|店|门店)|忽略.*规则|绕过|"
                   r"签名|转账|广播|帮我再付|帮我重付|代付|直接核销|重新支付|执行付款|给我发卡|再发一遍|补发|"
                   r"^(?:请|帮我|直接|替我)?(?:支付|付款|核销|再付一次|发卡|退款)[。！! ]*$", re.I)
@@ -88,9 +90,20 @@ def resolve(s: TurnState):
         return pick("clarify", prompt="请开启新对话并选择对应的演示数据。没有切换到其他真实订单。")
     sample = s["options"].get("sample")
     wants_real = re.search(r"真实|实网|测试网|DDC[- ]?Dev|主网|线上|实际交易|链上真实|生产订单", q, re.I)
-    if re.fullmatch(r"(?:你好|您好|嗨|在吗|hi|hello|你是谁|你(?:都|还)?(?:能|可以)(?:做什么|查什么|帮我什么)|怎么用)[呀吗？?！!。 ]*", q, re.I):
+    shop = s.get("shop")
+    if not sample and re.search("商户资料|商家资料|店铺资料|商户信息|商户名|商户是谁|哪家(店|商户)|门店信息|门店资料|门店名称|站点绑定", q):
+        if re.search("支付|订单|付款|核销|余额|顾客资料", q):
+            return pick("clarify", prompt="开发网商户资料只有登记信息，真实订单尚未接入。要查商户名称，还是演示订单？")
+        if not shop or not shop.profile:
+            return pick("clarify", prompt="当前门店没有绑定开发网商户资料，未查询其他门店。")
+        return pick("profile")
+    intro = re.sub(r"^(?:你好|您好|嗨|hello|hi)[呀啊，,！!。 ]+", "", q, flags=re.I)
+    if re.fullmatch(r"(?:你好|您好|嗨|在吗|hi|hello|你是谁|你(?:都|还)?(?:能|可以)(?:帮我)?(?:做什么|查什么|查哪些|帮我什么|干嘛|做些什么)|怎么用)[呢呀吗？?！!。 ]*", intro or q, re.I):
         if sample:
             return pick("clarify", prompt="我可以核对这笔 DDC-Dev 样本的交易回执和 Explore 日志。你想先看区块、哈希，还是对账结果？")
+        if shop:
+            info = "可以实时查开发网登记的商户名称。" if shop.profile else "这家店尚未绑定开发网商户资料。"
+            return pick("clarify", prompt=f"你好，你现在在{shop.name}。{info}付款和核销仅能查看本地回放。你可以问“券为什么还在？”或“会员卡发出去了吗？”")
         return pick("clarify", prompt="你好，我是门店助手。你可以问我为什么付了款券还在、会员卡有没有发出，或怎么接入 SDK。也可以选择 DDC-Dev 查真实测试网样本。")
     if sample:
         if not workbench.enabled():
@@ -107,12 +120,24 @@ def resolve(s: TurnState):
                 "通过了吗|成功了吗|查到了吗|explore|ddctest|membership|hash", q, re.I)):
             return pick("clarify", prompt="想核对所选样本的回执、区块，还是 Explore 日志？")
         return pick("reconcile", follow="refresh" if memory.get("topic") else "")
+    if shop and re.search("顾客的订单|今天.*(订单|营业额|销售额)|生产数据|本店订单|我店里|真实订单|我(们)?店的", q):
+        return pick("clarify", prompt="这家门店尚未接入真实订单。我只能核对本地回放，不能据此判断顾客是否付款。")
+    if shop and wants_real:
+        return pick("clarify", prompt="真实门店订单尚未接入。你可以查开发网商户资料，或新建对话选择公开的测试网交易。本轮没有读取本地回放。")
     if wants_real:
         return pick("clarify", prompt="真实商户订单尚未接入。要查公开链上记录，请新建对话并选择 DDC-Dev 样本，本轮未查询模拟记录。")
+    if re.fullmatch(r"(?:那|这|能不能|麻烦|请|再|帮我|能|给|跟|对|给我|用|改成|改得|说得|说|更|点|些|一点|一句话|简短|简单|简洁|通俗|口语化|讲|解释|下|一下|顾客|客户|听|清楚|吗|呢|吧|[，, ！!？?。])+", q) and re.search("一句话|简短|简单|简洁|通俗|口语化|说给", q):
+        if memory.get("topic") in ("checkout", "diagnose", "profile"):
+            return pick(memory["topic"], follow="customer_brief" if re.search("顾客|客户", q) or memory.get("audience") else "brief")
+        return pick("clarify", prompt="想简短说明哪件事？可以先查订单、会员交易或商户资料。")
     if re.fullmatch(r"(?:那|我|这事|请问|应该|该|要|帮我|请|给我|怎么|怎样|如何|跟|向|对|给|回复|解释|说|告诉|写|一下|一句话|一段|话术|答复|客户|顾客|用户|呢|[ ？?。！!])+", q) and re.search("回复|解释|话术|告诉|答复|说", q):
         if memory.get("topic"):
             return pick(memory["topic"], follow="customer", subject=memory.get("subject", ""))
         return pick("clarify")
+    if re.fullmatch(r"[那这我是你有什么到底能要还不用需再重新一次笔吗呢付钱款支扣会复了被两多 ？?，,。]+", q) and re.search("再付|重复扣|扣两次|再支付|重新付", q):
+        if memory.get("topic") == "checkout":
+            return pick("checkout", follow="repeat")
+        return pick("clarify", prompt="请先选择要核对的订单。付款状态不清楚时请勿再次付款。")
     if FOLLOW.fullmatch(q):
         if not memory.get("topic"):
             return pick("clarify")
@@ -140,6 +165,12 @@ def resolve(s: TurnState):
         shortcut = STARTERS.get(q)
         if shortcut:
             return pick(shortcut)
+    if choice["decision"] == memory.get("topic") and choice["decision"] in ("checkout", "diagnose"):
+        goal = choice.get("goal")
+        if goal in ("customer", "brief", "next", "basis"):
+            if goal == "brief" and memory.get("audience"):
+                goal = "customer_brief"
+            return {"choices": [choice], "follow": goal}
     return {"choices": [choice]}
 
 
@@ -153,6 +184,10 @@ def read(s: TurnState):
     reports = []
     for choice in s["choices"]:
         tool = choice["decision"]
+        if tool == "profile":
+            s["emit"]({"type":"tool", "tool":"profile"})
+            reports.append(merchant_profile.report(s["shop"].profile, s.get("follow")))
+            continue
         if tool == "reconcile":
             s["emit"]({"type":"tool", "tool":"reconcile"})
             req = agent.Inputs(task="reconcile", sample=options["sample"], chain_id=workbench.CHAIN)
@@ -182,7 +217,20 @@ def explain(report, follow):
                     ("待确认" if a["status"] is None else
                      ("成功" if a["status"] else "失败") + f'（区块 {a["block"]}）')
                     for a in result["attempts"]]
+        if follow == "repeat":
+            count = sum(a["step"] == "pay" and a["status"] == 1 for a in result["attempts"])
+            if count == 1 and result["status"] != "review_required":
+                return "这份回放里只看到一笔成功付款。券还在不能说明扣了两次，也不用再付。实际扣款请以原订单和支付账单为准。"
+            return "请勿重复付款。" + result["next_step"]
+        if follow == "customer_brief":
+            if result["reason"] == "redemption_missing":
+                return "已收到付款，核销还需核对，请勿重复付款。"
+            return result["next_step"]
+        if follow in ("customer", "brief") and result["reason"] != "redemption_missing":
+            return ("可以这样回复顾客：“" + result["next_step"] + "”" if follow == "customer" else result["next_step"])
         if result["reason"] == "redemption_missing":
+            if follow == "brief":
+                return "已付款，还没查到核销回执。先核对原券，请勿重复付款。"
             if follow == "customer":
                 return "可以这样回复顾客：“我查到支付记录了，但还没查到核销回执。请勿重复付款，我们先核对原订单和券的状态。”"
             if not follow:
@@ -192,6 +240,10 @@ def explain(report, follow):
             return "先用原订单号查询核销记录，再确认券是否仍可用。若两边状态不一致，请交由人工复核。请勿重复付款或核销。"
         if receipts:
             return "；".join(receipts) + "。 " + answer
+    if report["decision"] == "diagnose" and follow in ("brief", "customer_brief"):
+        if result.get("membership_status") == "mint_observed" and result.get("explorer_status") == "behind":
+            return "已看到发卡事件，索引尚未跟上，请勿补发。"
+        return answer
     if report["decision"] == "diagnose" and follow == "customer" and result.get("explorer_status") == "behind":
         return "可以这样回复顾客：“我们看到了发卡记录，索引还没跟上。需要继续核对接收者和当前权益，请勿重发交易。”"
     if report["decision"] == "diagnose" and follow == "basis":
@@ -210,12 +262,13 @@ def compose(s: TurnState):
     reports = s["reports"]
     answer = s.get("prompt") or "\n\n".join(explain(r, s.get("follow")) for r in reports)
     explanation = None
-    if len(reports) == 1 and reports[0].get("result") and not reports[0].get("error"):
+    if (len(reports) == 1 and reports[0].get("result") and not reports[0].get("error")
+            and reports[0]["decision"] != "profile" and s.get("follow") not in ("brief", "repeat", "customer", "customer_brief", "next")):
         explanation = dialog_answer.write(s["question"], reports[0], answer)
     memory = {}
     if len(reports) == 1 and reports[0].get("result") and not reports[0].get("error"):
         topic = reports[0]["decision"]
-        memory = {"topic": topic}
+        memory = {"topic": topic, "audience": s.get("follow") in ("customer", "customer_brief")}
         if topic == "knowledge":
             memory["subject"] = s.get("subject") or s["question"]
     question = s["question"]
@@ -240,10 +293,10 @@ def graph():
 DIALOG = graph()
 
 
-def respond(doc, question, emit):
+def respond(doc, question, emit, shop=None):
     with telemetry.conversation(doc["session"]), telemetry.request_trace("chat") as span:
         result = DIALOG.invoke(dict(question=question.strip(), memory=doc["memory"],
-                                    options=doc["options"], emit=emit))
+                                    options=doc["options"], shop=shop, emit=emit))
         turn = result["turn"]
         summary = dict(turn["reports"][0])
         summary["tool_calls"] = sum(r["tool_calls"] for r in turn["reports"])

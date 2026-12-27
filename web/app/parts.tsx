@@ -1,6 +1,6 @@
 import type {Turn} from "./page";
 
-export const toolNames:Record<string,string>={reconcile:"DDC-Dev 对账",checkout:"支付与核销",diagnose:"会员交易",knowledge:"SDK 知识库",onboarding:"接入清单"};
+export const toolNames:Record<string,string>={profile:"商户资料",reconcile:"DDC-Dev 对账",checkout:"支付与核销",diagnose:"会员交易",knowledge:"SDK 知识库",onboarding:"接入清单"};
 const paths:Record<string,string>={
   plus:"M12 5v14M5 12h14", up:"M12 20V4m-7 7 7-7 7 7",arrow:"M6 18 18 6M7 6h11v11",
   chat:"M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-1 0-1-2V6q0-2 2-2Z",
@@ -35,7 +35,7 @@ export function Evidence({turn,number,shown,close}:{turn?:Turn;number:number;sho
         <b>{turn.question}</b>
         {turn.reports.map((r,i)=><div className="record" key={i}>
           <h3>{toolNames[r.decision||""]||"处理说明"}</h3>
-          <small>{r.mode==="ddc_testnet_readonly"?"DDC-Dev · 测试网":r.mode==="sdk_source"?"SDK 源码":"演示数据"} · {r.model||"本地规则"}</small>
+          <small>{r.mode==="ddc_profile"?"DDC-Dev · 商户资料":r.mode==="ddc_testnet_readonly"?"DDC-Dev · 测试网":r.mode==="sdk_source"?"SDK 源码":"本地回放 / 演示"} · {r.model||"本地规则"}</small>
           {r.trace.length===0 && <p>本轮未调用业务工具。</p>}
           {r.trace.map(step=><div className="step" key={step.tool}>
             {step.status==="ok"?<Icon name="check"/>:"!"}{toolNames[step.tool]||"分析结论"} · {step.status==="ok"?"已完成":step.status}

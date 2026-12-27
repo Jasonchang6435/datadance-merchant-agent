@@ -90,8 +90,10 @@ jobs:
         run: python -m behave bdd --format progress --no-capture
       - name: Reject conflicting log metadata, wrong recipients and unsupported networks
         run: python -m behave evaluations/evidence --format progress --no-capture
-      - name: Verify conversation continuity, evidence and browser isolation
+      - name: Verify conversation continuity, staff authentication and shop isolation
         run: python -m behave evaluations/dialog --format progress --no-capture
+      - name: Check staff access through the production Web proxy
+        run: python scripts/check-staff.py
       - name: Replay local merchant journeys through Next.js and the Agent
         run: bash bdd/run-web.sh
       - name: Run offline multi-wallet self-test

@@ -30,18 +30,29 @@ def database():
 
 
 class Archive:
-    def __init__(self, cookie, shop):
+    def __init__(self, cookie, shop, guarded=False):
+        self.guarded = guarded
         self.scope = (hashlib.sha256(cookie.encode()).hexdigest(), shop)
 
-    def index(self):
+    @contextmanager
+    def transaction(self):
         with database() as db:
+            if self.guarded:
+                from .staff import identity
+                _, allowed, _ = identity(db, self.scope[0])
+                if self.scope[1] not in allowed:
+                    raise HTTPException(403, "shop_forbidden")
+            yield db
+
+    def index(self):
+        with self.transaction() as db:
             rows = db.execute("""SELECT id,title,revision,updated FROM dialogs
                 WHERE owner=? AND shop=? ORDER BY updated DESC,rowid DESC""", self.scope)
             return [dict(thread=t, title=s, revision=v, updated=u) for t, s, v, u in rows]
 
     def read(self, thread, revision=None, delete=False):
         key = (*self.scope, thread)
-        with database() as db:
+        with self.transaction() as db:
             row = db.execute("SELECT revision,document FROM dialogs WHERE owner=? AND shop=? AND id=?", key).fetchone()
             if not row:
                 raise HTTPException(404, "unknown_dialog")
@@ -61,7 +72,7 @@ class Archive:
         key = (*self.scope, doc["thread"])
         values = (old + 1, int(time.time()), doc["turns"][0]["question"][:32],
                   json.dumps(doc, ensure_ascii=False))
-        with database() as db:
+        with self.transaction() as db:
             if old:
                 changed = db.execute("""UPDATE dialogs SET revision=?,updated=?,title=?,document=?
                     WHERE owner=? AND shop=? AND id=? AND revision=?""", (*values, *key, old))

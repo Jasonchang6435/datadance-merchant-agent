@@ -1,11 +1,12 @@
-"""Read-only HTTP surface. Intended for localhost, not a tenant-aware service."""
+"""Read-only HTTP surface. Intended for localhost, optional local staff scopes."""
 import asyncio
 import json
 import re
 import secrets
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from . import staff
 from .dialog import Command, Options, respond
 from .dialog_store import Archive, COOKIE, LIFETIME, fresh
 from pydantic import BaseModel, StrictInt, StrictStr
@@ -14,6 +15,9 @@ from .core import Query, onboarding
 from .fixtures import FixturePorts, service
 
 app = FastAPI(title="DataDance Merchant Agent Workbench", version="0.1.0")
+
+
+app.post("/agent/session")(staff.endpoint)
 
 
 def _wire_evidence(value, field=None):
@@ -42,12 +46,12 @@ def health():
     return {"status": "ok", "mode": "fixture"}
 
 
-@app.post("/onboarding/checks")
+@app.post("/onboarding/checks", dependencies=[Depends(staff.demo_only)])
 def checks(req: OnboardingRequest):
     return onboarding(req.version, FixturePorts("behind"))
 
 
-@app.post("/cases/diagnose")
+@app.post("/cases/diagnose", dependencies=[Depends(staff.demo_only)])
 def diagnose(req: DiagnosisRequest):
     try:
         query = Query(req.chain_id, req.tx_hash)
@@ -58,13 +62,16 @@ def diagnose(req: DiagnosisRequest):
 
 
 @app.get("/agent/fixtures")
-def agent_fixtures():
+def agent_fixtures(request: Request):
+    if staff.enabled():
+        with staff.database() as db:
+            staff.identity(db, staff.digest("staff:" + staff.token(request)))
     return demo_cases()
 
 
 
 
-@app.post("/agent/query")
+@app.post("/agent/query", dependencies=[Depends(staff.demo_only)])
 def agent_query(req: Inputs):
     report = ask(req)
     return _wire_evidence(report) if req.task in ("chat", "diagnose") else report
@@ -75,15 +82,19 @@ async def dialog_endpoint(cmd: Command, request: Request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415)
     cookie = request.cookies.get(COOKIE, "")
-    if not re.fullmatch("[a-f0-9]{64}", cookie):
+    shop = None
+    if staff.enabled():
+        cookie, shop = await asyncio.to_thread(staff.scope, request, cmd.shop)
+    elif not re.fullmatch("[a-f0-9]{64}", cookie):
         if cmd.op != "list":
             raise HTTPException(401, "initialize_browser")
         cookie = secrets.token_hex(32)
-    archive = Archive(cookie, cmd.shop)
+    archive = Archive(cookie, cmd.shop, guarded=shop is not None)
     headers = {"Cache-Control": "private, no-store"}
     if cmd.op == "list":
         response = JSONResponse(await asyncio.to_thread(archive.index), headers=headers)
-        response.set_cookie(COOKIE, cookie, max_age=LIFETIME, httponly=True, samesite="strict")
+        if shop is None:
+            response.set_cookie(COOKIE, cookie, max_age=LIFETIME, httponly=True, samesite="strict")
         return response
     if cmd.thread:
         doc = await asyncio.to_thread(archive.read, cmd.thread, None if cmd.op == "open" else cmd.revision,
@@ -93,7 +104,12 @@ async def dialog_endpoint(cmd: Command, request: Request):
         if cmd.op == "open":
             return JSONResponse({k: doc[k] for k in ("thread", "options", "turns", "revision")}, headers=headers)
     else:
-        doc = fresh((cmd.options or Options()).model_dump())
+        options = cmd.options or Options()
+        if shop:
+            if "checkout" in options.model_fields_set or "membership" in options.model_fields_set:
+                raise HTTPException(403, "server_replay_only")
+            options.checkout = shop.replay
+        doc = fresh(options.model_dump())
     if cmd.revision >= 40:
         raise HTTPException(409, "dialog_full")
 
@@ -109,7 +125,7 @@ async def dialog_endpoint(cmd: Command, request: Request):
 
         def run():
             try:
-                turn = _wire_evidence(respond(doc, cmd.question, publish))
+                turn = _wire_evidence(respond(doc, cmd.question, publish, shop))
                 if not archive.save(doc, turn):
                     publish({"type": "conflict"})
                     return
