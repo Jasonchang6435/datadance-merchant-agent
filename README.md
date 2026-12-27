@@ -1,6 +1,8 @@
-# DataDance Merchant Agent · 商户只读工作台
+# <img src="web/public/ddc.png" width="34" alt="" /> DataDance Merchant Agent · 商户只读工作台
 
 个人项目，仅供本机验证。默认使用合成订单和会员记录，可查询固定版本的 SDK 源码。可按需启用本机模型、自托管 Langfuse 和三组 DDC-Dev 公开样本。工作台没有签名、付款或广播入口。尚未实现生产身份认证与租户隔离。
+
+首页支持连续提问、恢复历史、按轮查看证据，以及显式选择 DDC-Dev 公开样本进行真实只读核验。演示对话存储在本机，请勿输入密钥和客户信息。原表单移至 /tools。
 
 [统一工作台与验收步骤](docs/WORKBENCH.md) · [商户 BDD](bdd/README.md) · [本机追踪](docs/LANGFUSE.md)
 

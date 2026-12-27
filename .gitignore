@@ -1,4 +1,4 @@
-.venv/
+.venv
 __pycache__/
 *.pyc
 .DS_Store
@@ -18,3 +18,4 @@ secrets/
 *.local.toml
 
 !.env.example
+.merchant-state/

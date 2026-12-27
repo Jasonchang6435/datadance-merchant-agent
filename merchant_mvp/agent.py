@@ -186,7 +186,10 @@ def mode(task, version):
 
 
 def chat(request: Inputs) -> dict:
-    choice = local_planner.decide(request.question)
+    return run_choice(request, local_planner.decide(request.question))
+
+
+def run_choice(request: Inputs, choice: dict) -> dict:
     with telemetry.observation("merchant.routing", "guardrail") as span:
         span["output"] = {"decision": choice["decision"], "overridden": "model_decision" in choice}
     tool = choice["decision"]
