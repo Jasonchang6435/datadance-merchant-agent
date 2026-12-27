@@ -7,13 +7,14 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import agent, planner, telemetry
+from . import agent, dialog_answer, planner, telemetry, workbench
 from .checkout import SCENES
 from .fixtures import SCENARIOS
 
 
 class Options(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    sample: workbench.Sample | None = None
     checkout: str = "paid"
     membership: str = "behind"
     version: Literal["0.4.0", "fixture-v1", "fixture-v2", "unavailable"] = "0.4.0"
@@ -85,6 +86,33 @@ def resolve(s: TurnState):
         return pick("identifier_in_text")
     if OTHER.search(q):
         return pick("clarify", prompt="请开启新对话并选择对应的演示数据。没有切换到其他真实订单。")
+    sample = s["options"].get("sample")
+    wants_real = re.search(r"真实|实网|测试网|DDC[- ]?Dev|主网|线上|实际交易|链上真实|生产订单", q, re.I)
+    if re.fullmatch(r"(?:你好|您好|嗨|在吗|hi|hello|你是谁|你(?:都|还)?(?:能|可以)(?:做什么|查什么|帮我什么)|怎么用)[呀吗？?！!。 ]*", q, re.I):
+        if sample:
+            return pick("clarify", prompt="我可以核对这笔 DDC-Dev 样本的交易回执和 Explore 日志。你想先看区块、哈希，还是对账结果？")
+        return pick("clarify", prompt="你好，我是门店助手。你可以问我为什么付了款券还在、会员卡有没有发出，或怎么接入 SDK。也可以选择 DDC-Dev 查真实测试网样本。")
+    if sample:
+        if not workbench.enabled():
+            return pick("clarify", prompt="本机 DDC-Dev 只读入口已关闭，没有回退到模拟数据。")
+        if re.search("订单|付款|扣款|支付|核销|优惠券|主网|客户资料|我的钱包|余额", q):
+            return pick("clarify", prompt="这里只能核对公开的测试网样本。我没有接入你的商户订单、余额或顾客记录。")
+        if ((sample != "membership" and re.search("会员|发卡|membership", q, re.I)) or
+                (sample == "membership" and re.search("ddctest", q, re.I)) or
+                (sample == "event" and "部署" in q) or
+                (sample == "deployment" and re.search("事件样本|转账事件", q))):
+            return pick("clarify", prompt="当前对话已绑定其他样本，请新建对话选择对应的 DDC-Dev 样本。")
+        if not (FOLLOW.fullmatch(q) or re.search(
+                "会员|发卡|交易|样本|日志|区块|哈希|回执|部署|链上|索引|事件|依据|解释|告诉顾客|怎么回复|核对|查一下|"
+                "通过了吗|成功了吗|查到了吗|explore|ddctest|membership|hash", q, re.I)):
+            return pick("clarify", prompt="想核对所选样本的回执、区块，还是 Explore 日志？")
+        return pick("reconcile", follow="refresh" if memory.get("topic") else "")
+    if wants_real:
+        return pick("clarify", prompt="真实商户订单尚未接入。要查公开链上记录，请新建对话并选择 DDC-Dev 样本，本轮未查询模拟记录。")
+    if re.fullmatch(r"(?:那|我|这事|请问|应该|该|要|帮我|请|给我|怎么|怎样|如何|跟|向|对|给|回复|解释|说|告诉|写|一下|一句话|一段|话术|答复|客户|顾客|用户|呢|[ ？?。！!])+", q) and re.search("回复|解释|话术|告诉|答复|说", q):
+        if memory.get("topic"):
+            return pick(memory["topic"], follow="customer", subject=memory.get("subject", ""))
+        return pick("clarify")
     if FOLLOW.fullmatch(q):
         if not memory.get("topic"):
             return pick("clarify")
@@ -125,6 +153,14 @@ def read(s: TurnState):
     reports = []
     for choice in s["choices"]:
         tool = choice["decision"]
+        if tool == "reconcile":
+            s["emit"]({"type":"tool", "tool":"reconcile"})
+            req = agent.Inputs(task="reconcile", sample=options["sample"], chain_id=workbench.CHAIN)
+            report = agent._explicit(req, agent.READ_GRAPH)
+            report.update(decision=tool, planner="fixed_sample")
+            report["answer"] = dialog_answer.chain_answer(report, s["question"])
+            reports.append(report)
+            continue
         if tool in planner.READS:
             s["emit"]({"type": "tool", "tool": tool})
         req = agent.Inputs(task="chat", question=s.get("subject") or s["question"],
@@ -147,11 +183,17 @@ def explain(report, follow):
                      ("成功" if a["status"] else "失败") + f'（区块 {a["block"]}）')
                     for a in result["attempts"]]
         if result["reason"] == "redemption_missing":
+            if follow == "customer":
+                return "可以这样回复顾客：“我查到支付记录了，但还没查到核销回执。请勿重复付款，我们先核对原订单和券的状态。”"
+            if not follow:
+                return f"已付款。{receipts[0]}，但未找到核销回执。付款和用券分两步记录，券还在并不代表付款失败。请勿重复付款或核销。"
             receipts.append("未找到核销回执")
         if follow == "next" and result["reason"] == "redemption_missing":
             return "先用原订单号查询核销记录，再确认券是否仍可用。若两边状态不一致，请交由人工复核。请勿重复付款或核销。"
         if receipts:
             return "；".join(receipts) + "。 " + answer
+    if report["decision"] == "diagnose" and follow == "customer" and result.get("explorer_status") == "behind":
+        return "可以这样回复顾客：“我们看到了发卡记录，索引还没跟上。需要继续核对接收者和当前权益，请勿重发交易。”"
     if report["decision"] == "diagnose" and follow == "basis":
         evidence = result.get("evidence", [])
         return answer + (f" 本次核对了 {len(evidence)} 项证据，可在本轮依据中查看来源和观察时间。" if evidence else "")
@@ -167,6 +209,9 @@ def explain(report, follow):
 def compose(s: TurnState):
     reports = s["reports"]
     answer = s.get("prompt") or "\n\n".join(explain(r, s.get("follow")) for r in reports)
+    explanation = None
+    if len(reports) == 1 and reports[0].get("result") and not reports[0].get("error"):
+        explanation = dialog_answer.write(s["question"], reports[0], answer)
     memory = {}
     if len(reports) == 1 and reports[0].get("result") and not reports[0].get("error"):
         topic = reports[0]["decision"]
@@ -176,7 +221,7 @@ def compose(s: TurnState):
     question = s["question"]
     if reports[0]["decision"] in ("refuse", "identifier_in_text"):
         question = "已拦截的请求"
-    return {"memory": memory, "turn": {"question": question, "answer": answer,
+    return {"memory": memory, "turn": {"question": question, "answer": answer, "explanation": explanation,
             "follow": s.get("follow"), "reports": reports, "time": datetime.now(timezone.utc).isoformat()}}
 
 

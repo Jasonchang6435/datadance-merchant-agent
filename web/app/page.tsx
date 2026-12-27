@@ -1,20 +1,23 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
-import type {Fixtures, Report} from "./types";
+import type {Fixtures, Report, Sample} from "./types";
 import {Evidence, Icon, Mark, toolNames} from "./parts";
 import "./dialog.css";
 
 type Shop = "north"|"south";
-type Options = {checkout:string; membership:string; version:string};
+type Options = {sample?:Sample|null; checkout:string; membership:string; version:string};
 type Index = {thread:string; title:string; revision:number; updated:number};
-export type Turn = {question:string; answer:string; reports:Report[]; time:string; follow?:string;
+export type Turn = {explanation?:string; question:string; answer:string; reports:Report[]; time:string; follow?:string;
   langfuse_url?:string; langfuse_trace_id?:string};
 type Conversation = {thread:string; revision:number; options:Options; turns:Turn[]};
-type Event = {type:"planning"|"tool"|"delta"|"conflict"|"error"|"done"; tool:string; text:string;
+type Event = {type:"explanation"|"planning"|"tool"|"delta"|"conflict"|"error"|"done"; tool:string; text:string;
   thread:string; revision:number; turn:Turn};
 const defaults = {checkout:"paid",membership:"behind",version:"0.4.0"};
 const shops = {north:"北岸店",south:"南山店"};
+const live:Record<Sample,string>={
+  membership:"Membership · 部署和发卡",deployment:"DDCTEST · 部署记录",event:"DDCTEST · 事件日志"
+};
 const examples = [
   ["card","支付与核销","我已经付款了，为什么券还在？"],
   ["member","会员排查","这笔会员交易到账了吗？"],
@@ -64,10 +67,11 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
   const [fixtures,setFixtures]=useState<Fixtures>();
   const [items,setItems]=useState<Index[]>([]);
   const [chat,setChat]=useState<Conversation>();
-  const [options,setOptions]=useState(defaults);
+  const [options,setOptions]=useState<Options>(defaults);
   const [draft,setDraft]=useState("");
   const [pending,setPending]=useState("");
   const [stage,setStage]=useState("");
+  const [comment,setComment]=useState("");
   const [partial,setPartial]=useState("");
   const [busy,setBusy]=useState(true);
   const [error,setError]=useState("");
@@ -135,6 +139,7 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
       const res=await request(shop,"send",{question, ...(chat ? {thread:chat.thread,revision:chat.revision}:{options})});
       for await(const event of events(res)) {
         if(event.type==="tool") setStage("正在查询 · "+toolNames[event.tool]);
+        if(event.type==="explanation") setComment(event.text);
         if(event.type==="delta") setPartial(s=>s+event.text);
         if(event.type==="conflict") throw Error("对话已变更或历史已满。请刷新重试，最多保留 50 个对话。");
         if(event.type==="done") {
@@ -147,13 +152,14 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
       }
       throw Error("回答中断，请先从历史记录核对本轮结果。");
     } catch(e) {setError(e instanceof Error ? e.message : "暂时无法回答。");setDraft(question);}
-    finally {locked.current=false;setPending("");setPartial("");setBusy(false);input.current?.focus();}
+    finally {locked.current=false;setPending("");setPartial("");setComment("");setBusy(false);input.current?.focus();}
   }
 
   const topic=turns.at(-1)?.reports[0].decision;
-  const suggestions=topic==="clarify" ? ["订单","会员","接入清单"] :
+  const sample=options.sample;
+  const suggestions=sample ? ["交易哈希是什么？","查看依据","再查一次"] : topic==="clarify" ? ["订单","会员","接入清单"] :
     turns.at(-1)?.reports.length===2 ? ["订单","会员"] :
-    turns.at(-1)?.reports[0].result ? ["那我下一步该怎么办？","查看依据","再查一次"] : [];
+    turns.at(-1)?.reports[0].result ? ["那我下一步该怎么办？","怎么回复顾客？","查看依据","再查一次"] : [];
   return <div className="desk" onKeyDown={e=>{if(e.key==="Escape"){show("");configure(false);askDelete(false);}}}>
     {drawer && <button className="veil" aria-label="关闭面板" onClick={()=>show("")}/>}
     <nav className={drawer==="nav"?"shown":""}>
@@ -185,25 +191,40 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
       <div className="timeline">
         {!turns.length && !pending ? <div className="intro">
           <Mark/><h1>今天想核对什么？</h1>
-          <p>直接描述问题，我会查询记录，并列出判断依据。</p>
+          <p>{sample?"读取真实测试网回执和 Explore 索引，仅核对所选公开样本。":"查询演示订单、会员和 SDK，或切换到真实测试网。"}</p>
+          {sample ? <div className="examples liveCards">
+            {["核对这笔交易的链上回执和日志","这笔交易的区块和哈希是什么？"].map(q=>
+              <button key={q} disabled={busy} onClick={()=>send(q)}><Icon name="file"/><b>DDC-Dev · 实时核验</b><Icon name="arrow"/><span>{q}</span></button>)}
+          </div> :
           <div className="examples">{examples.map(([icon,title,q])=>
             <button key={icon} disabled={busy} onClick={()=>send(q)}>
               <Icon name={icon}/><b>{title}</b><Icon name="arrow"/><span>{q}</span>
-            </button>)}</div>
+            </button>)}</div>}
         </div> : <div className="turns">
           {turns.map((t,i)=><div className="turn" key={i}>
             <div className="question">{t.question}</div>
-            <div className="speaker"><Mark/>DataDance <small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
-            <div className="reply">{t.answer}</div>
+            <div className="speaker"><Mark/>DataDance <small className={sample?"real":""}>{sample?"DDC-Dev · 测试网":t.reports[0].mode==="sdk_source"?"SDK 源码":"模拟环境"}</small><small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
+            {t.explanation && <div className="reply">{t.explanation}</div>}
+            <div className={t.explanation?"fact-card":"reply"}>{t.answer}</div>
             <button className={"source "+(i===selected?"chosen":"")} onClick={()=>{select(i);if(innerWidth<=1100)show("proof");}}>
               <Icon name="file"/>{t.reports.map(r=>toolNames[r.decision||""]||"处理说明").join(" · ")} · 查看依据 <Icon name="arrow"/></button>
           </div>)}
-          {pending && <><div className="question">{pending}</div><div role="status" className="speaker"><Mark/>{partial||stage+"…"}</div></>}
+          {pending && <><div className="question">{pending}</div><div role="status" className="speaker"><Mark/>{comment||partial||stage+"…"}</div></>}
           {!busy && <div className="suggest">{suggestions.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>}
           <div ref={end}/>
         </div>}
       </div>
       <footer>
+        <div className="sources">
+          <label>数据源<select aria-label="数据源" disabled={!!chat||busy} value={sample||""}
+            onChange={e=>{setOptions({...options,sample:(e.target.value||null) as Sample|null});configure(false);setDraft("");}}>
+            <option value="">模拟业务与 SDK 资料</option>
+            {Object.entries(live).map(([k,v])=><option key={k} value={k} disabled={!fixtures?.ddc.enabled}>DDC-Dev · {v}</option>)}
+          </select></label>
+          {sample ? <small className="real">实时只读 · 链 44508</small> :
+            !chat && fixtures?.ddc.enabled && <button className="real" type="button" disabled={busy}
+              onClick={()=>{setOptions({...options,sample:"membership"});configure(false);setDraft("");}}>查真实测试网 ↗</button>}
+        </div>
         {error && <p role="alert">{error}</p>}
         {settings && <div className="settings">
           <strong>演示数据</strong>
@@ -216,15 +237,15 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
             {["0.4.0","fixture-v1","fixture-v2","unavailable"].map(k=><option key={k}>{k}</option>)}</select></label>
         </div>}
         <form onSubmit={e=>{e.preventDefault();send(draft);}}>
-          <textarea aria-label="商户问题" ref={input} value={draft} rows={2} maxLength={320} placeholder={chat?"继续追问这笔记录…":"询问订单、会员交易或 SDK 接入…"}
+          <textarea aria-label="商户问题" ref={input} value={draft} rows={2} maxLength={320} placeholder={sample?"询问所选 DDC-Dev 交易的回执、区块或日志…":chat?"继续追问这笔记录…":"询问订单、会员交易或 SDK 接入…"}
             onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(draft);}}}/>
           <div className="actions">
-            <button type="button" disabled={busy} aria-expanded={settings} onClick={()=>configure(!settings)}><Icon name="sliders"/>演示数据</button>
+            {sample ? <small>固定公开样本 · 不签名</small> : <button type="button" disabled={busy} aria-expanded={settings} onClick={()=>configure(!settings)}><Icon name="sliders"/>演示数据</button>}
             <span className="stretch"/><small>{draft.length ? draft.length+"/320":"⇧ Enter 换行"}</small>
             <button className="send" disabled={busy||!draft.trim()||!fixtures} aria-label="发送"><Icon name="up"/></button>
           </div>
         </form>
-        <small>仅限模拟业务与 SDK 资料 · 对话保留 7 天 · 请勿输入密钥或客户信息</small>
+        <small>更换数据源请新建对话 · 本机保留 7 天 · 请勿输入密钥或客户信息</small>
       </footer>
     </main>
     <Evidence turn={current} number={selected+1} shown={drawer==="proof"} close={()=>show("")}/>

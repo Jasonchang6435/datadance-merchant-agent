@@ -129,3 +129,10 @@
 .boot{height:100dvh;display:grid;place-items:center;color:#4554d7;background:#f5f7fc}
 .shop-label{font-size:12px;color:var(--muted)}
 @media(max-width:420px){.desk .model{display:none}}
+.sources{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.sources select{font-weight:550;max-width:100%;min-width:0;color:var(--ink)}
+.desk .real{color:#087165;font-weight:600}
+.desk button.real{background:#e9f8f5;padding:6px 10px}
+.fact-card{font-size:14px;white-space:pre-wrap;text-align:left;color:#475a78;border-left:3px solid #8591e4;background:#f6f8fe;border-radius:0 9px 9px 0;padding:10px 13px;margin:11px 0;line-height:1.8;overflow-wrap:anywhere}
+.desk .sources label{max-width:100%}
+@media(max-width:550px){.sources label{width:100%}.sources select{flex:1}.intro p{margin-bottom:16px}}

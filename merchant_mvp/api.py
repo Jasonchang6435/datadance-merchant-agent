@@ -123,6 +123,8 @@ async def dialog_endpoint(cmd: Command, request: Request):
             while True:
                 event = await queue.get()
                 if event["type"] == "done":
+                    if event["turn"].get("explanation"):
+                        yield line({"type":"explanation", "text":event["turn"]["explanation"]})
                     # Only stream verified text after the optimistic write succeeds.
                     for part in re.findall(r".{1,12}", event["turn"]["answer"], re.S):
                         yield line({"type": "delta", "text": part})

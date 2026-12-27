@@ -2,7 +2,7 @@ export type Sample = "membership"|"deployment"|"event";
 type Network = {enabled:boolean; chain_id:number; hashes:Record<Sample,Record<string,string>>};
 export type Fixtures = {ddc:Network; sdk_version:string; local_planner: boolean; chain_id: number; tx_hash: string; scenarios: string[]; checkout: {order_id: string; scenarios: Record<string,string>}};
 type Fact = {id: string; source: string; observed_at: string; detail: unknown};
-export type Data = {outcome?:string; stage?:string; selection?:string; deploy_block?:number; mint_block?:number;
+export type Data = {hashes?:Record<string,string>; outcome?:string; stage?:string; selection?:string; deploy_block?:number; mint_block?:number;
   deploy_logs?:number; mint_logs?:number; block_height?:number; rpc_token_logs?:number; explore_token_logs?:number;
   order_id?: string; next_step?: string; resend_allowed?: boolean;
   attempts?: {step:string; block:number|null; tx_hash:string; status:0|1|null}[];

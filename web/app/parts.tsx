@@ -1,6 +1,6 @@
 import type {Turn} from "./page";
 
-export const toolNames:Record<string,string>={checkout:"支付与核销",diagnose:"会员交易",knowledge:"SDK 知识库",onboarding:"接入清单"};
+export const toolNames:Record<string,string>={reconcile:"DDC-Dev 对账",checkout:"支付与核销",diagnose:"会员交易",knowledge:"SDK 知识库",onboarding:"接入清单"};
 const paths:Record<string,string>={
   plus:"M12 5v14M5 12h14", up:"M12 20V4m-7 7 7-7 7 7",arrow:"M6 18 18 6M7 6h11v11",
   chat:"M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-1 0-1-2V6q0-2 2-2Z",
@@ -37,11 +37,13 @@ export function Evidence({turn,number,shown,close}:{turn?:Turn;number:number;sho
         <b>{turn.question}</b>
         {turn.reports.map((r,i)=><div className="record" key={i}>
           <h3>{toolNames[r.decision||""]||"处理说明"}</h3>
-          <small>{r.mode==="sdk_source"?"SDK 源码":"演示数据"} · {r.model||"本地规则"}</small>
+          <small>{r.mode==="ddc_testnet_readonly"?"DDC-Dev · 测试网":r.mode==="sdk_source"?"SDK 源码":"演示数据"} · {r.model||"本地规则"}</small>
           {r.trace.length===0 && <p>本轮未调用业务工具。</p>}
           {r.trace.map(step=><div className="step" key={step.tool}>
             {step.status==="ok"?<Icon name="check"/>:"!"}{toolNames[step.tool]||"分析结论"} · {step.status==="ok"?"已完成":step.status}
           </div>)}
+          {r.result?.hashes && Object.entries(r.result.hashes).map(([k,v])=>
+            <details key={k}><summary>{k==="deploy"?"部署":k==="mint"?"发卡":"事件"}交易哈希</summary><code>{v}</code></details>)}
           {r.result?.reason && <code>{r.result.reason}</code>}
           {r.result?.attempts?.map(a=><details key={a.tx_hash}><summary>{a.step==="pay"?"支付":"核销"} · {a.status===null?"待确认":a.status?"成功":"失败"}</summary>
             区块 {a.block??"未知"}<br/><code>{a.tx_hash}</code></details>)}
@@ -50,6 +52,7 @@ export function Evidence({turn,number,shown,close}:{turn?:Turn;number:number;sho
             <pre>{c.excerpt}</pre>{c.source.startsWith("https://")?<a href={c.source} target="_blank" rel="noreferrer">查看源码 ↗</a>:c.source}</details>)}
           {r.result && <details><summary>完整查询结果</summary><pre>{JSON.stringify(r.result,null,2)}</pre></details>}
         </div>)}
+        {turn.explanation && <p>本机 Qwen 根据证据生成解释，核验结论由规则给出。</p>}
         {turn.langfuse_url && <a href={turn.langfuse_url} target="_blank" rel="noreferrer">Langfuse 追踪 ↗<br/><code>{turn.langfuse_trace_id}</code></a>}
       </div>}
   </aside>;

@@ -120,3 +120,29 @@ def tamper(c):
         res = post(c, "send", thread=c.thread, revision=1, question="再查一次", **extra)
         assert res.status_code == 422
     reload_chat(c)
+
+
+@when("在 DDC-Dev 样本中提问“{question}”")
+def live_sample(c, question):
+    import os
+    from unittest.mock import patch
+    from merchant_mvp import workbench
+    with patch.dict(os.environ, MERCHANT_DDC_READONLY="1"), patch.object(
+        workbench.membership, "reconcile",
+        return_value=dict(outcome="matched", deploy_block=40, mint_block=42, mint_logs=1,
+                          finality="not_checked", broadcast=False)
+    ) as verify:
+        response = post(c, "send", question=question, options={"sample":"membership"})
+        c.live_turn = json.loads(response.text.splitlines()[-1])["turn"]
+        c.live_calls = verify.call_count
+
+
+@then("该轮 {decision} 且没有访问任何订单")
+def verify_source(c, decision):
+    r, = c.live_turn["reports"]
+    assert r["decision"] == decision
+    assert r["tool_calls"] == c.live_calls == int(decision == "reconcile")
+    if c.live_calls:
+        assert r["mode"] == "ddc_testnet_readonly"
+        assert "42" in c.live_turn["answer"] and "未核验最终性" in c.live_turn["answer"]
+    assert not any(s["tool"] == "checkout" for s in r["trace"])

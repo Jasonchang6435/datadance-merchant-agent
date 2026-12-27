@@ -10,7 +10,7 @@ from merchant_mvp.api import app
 def before_scenario(context, scenario):
     folder = tempfile.TemporaryDirectory()
     context.add_cleanup(folder.cleanup)
-    settings = patch.dict(os.environ, MERCHANT_DIALOG_DIR=folder.name, MERCHANT_LANGFUSE_ENABLED="0")
+    settings = patch.dict(os.environ, MERCHANT_DIALOG_DIR=folder.name, MERCHANT_LANGFUSE_ENABLED="0", MERCHANT_DIALOG_WRITER="0")
     settings.start()
     context.add_cleanup(settings.stop)
 

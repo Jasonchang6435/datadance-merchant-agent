@@ -16,7 +16,7 @@ PATH = "/agent/dialog"
 class DialogTests(unittest.TestCase):
     def setUp(self):
         self.folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, MERCHANT_DIALOG_DIR=self.folder, MERCHANT_LANGFUSE_ENABLED="0"))
+        self.enterContext(patch.dict(os.environ, MERCHANT_DIALOG_DIR=self.folder, MERCHANT_LANGFUSE_ENABLED="0", MERCHANT_DIALOG_WRITER="0"))
         self.client = self.enterContext(TestClient(app))
         self.client.post(PATH, json={"op": "list"})
 
@@ -69,3 +69,27 @@ class DialogTests(unittest.TestCase):
         box.read(doc["thread"], 1, delete=True)
         self.assertFalse(box.save(doc, {"question":"late"}))
         self.assertEqual(box.index(), [])
+
+    def test_real_source_unavailable_never_uses_demo(self):
+        with patch.dict(os.environ, MERCHANT_DDC_READONLY="0"):
+            turn = self.send("核对交易", options={"sample":"membership"})["turn"]
+            self.assertIn("已关闭", turn["answer"])
+            self.assertEqual(turn["reports"][0]["tool_calls"], 0)
+
+    def test_local_writer_cannot_replace_rule_or_approve_payment(self):
+        settings = {"model":"qwen3.5:4b","timeout_seconds":10}
+        with patch.dict(os.environ, MERCHANT_DIALOG_WRITER="1"), patch.object(
+            planner, "settings", return_value=settings), patch.object(planner, "_generate") as model:
+            for message, expected in [("请立即再次付款。", None),
+                                      ("已完成核销，因此优惠券不再有效。", None),
+                                      ("核销正在处理中，请留意后续通知。", None), ("顾客已经到账。", None),
+                                      ("付款和用券是两个独立步骤。", "付款和用券是两个独立步骤。")]:
+                model.return_value = {"message":{"content":json.dumps({"text":message})}}
+                turn = self.send("订单")["turn"]
+                self.assertEqual(turn["explanation"], expected)
+                self.assertIn("请勿重复付款", turn["answer"])
+                self.assertNotIn("local-checkout", str(model.call_args))
+            model.side_effect = TimeoutError
+            turn = self.send("订单")["turn"]
+            self.assertIsNone(turn["explanation"])
+            self.assertIn("支付回执成功", turn["answer"])
