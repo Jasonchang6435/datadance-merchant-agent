@@ -186,7 +186,7 @@ def explain(report, follow):
             if follow == "customer":
                 return "可以这样回复顾客：“我查到支付记录了，但还没查到核销回执。请勿重复付款，我们先核对原订单和券的状态。”"
             if not follow:
-                return f"已付款。{receipts[0]}，但未找到核销回执。付款和用券分两步记录，券还在并不代表付款失败。请勿重复付款或核销。"
+                return f"这笔订单已付款。{receipts[0]}，但未找到核销回执。券还在并不代表付款失败。请勿重复付款或核销。"
             receipts.append("未找到核销回执")
         if follow == "next" and result["reason"] == "redemption_missing":
             return "先用原订单号查询核销记录，再确认券是否仍可用。若两边状态不一致，请交由人工复核。请勿重复付款或核销。"

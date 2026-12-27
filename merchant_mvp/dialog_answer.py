@@ -21,7 +21,7 @@ def chain_answer(report, question):
     elif r["outcome"] == "matched":
         summary = f'区块 {r["block_height"]} 的回执与 Explore 各有 {r["token_log_count"]} 条目标日志，内容和次数一致。'
     elif r["outcome"] == "deployment_consistent_no_logs":
-        summary = f'区块 {r["block_height"]} 的部署信息一致，双方均无目标日志。要核对事件，请另查 DDCTEST 事件样本。'
+        summary = f'区块 {r["block_height"]} 的部署信息一致，双方均无目标日志。这只说明本笔部署没有可比对的目标日志。要核对事件，请另查 DDCTEST 事件样本。'
     elif r["outcome"] in ("not_verified", "rpc_unavailable", "explore_unavailable"):
         summary += " 本轮证据不足，请保留原交易并稍后复查。"
     if re.search("哈希|hash", question, re.I):
@@ -39,7 +39,6 @@ GUIDES = {
     "checkout": "付款与券核销是两个独立步骤，支付回执不能代替核销记录，应根据原订单核对券状态。",
     "diagnose": "发卡事件、索引进度、当前权益是三件事。索引记录只能用于核查事件是否收录。",
     "membership": "部署创建合约，发卡产生授予事件。回执与索引只能相互印证某次事件，不能证明当前权益。",
-    "deployment": "合约部署与事件是两种证据，部署交易没有日志时要用另一笔有日志的样本核对事件。",
     "event": "核对事件需要比对交易归属、区块、主题、数据和出现次数。观察一致也不能代替最终性判断。",
     "onboarding": "接入时先确认网络、合约地址和 SDK 版本，以免引用错误的合约。",
 }
@@ -82,7 +81,7 @@ def write(question, report, facts):
         "checkout": result.get("status") in ("paid_pending_redeem", "completed"),
         "diagnose": result.get("membership_status") == "mint_observed" and
                     result.get("explorer_status") in ("visible", "behind"),
-        "reconcile": result.get("outcome") in ("matched", "deployment_consistent_no_logs"),
+        "reconcile": result.get("outcome") == "matched" and result.get("sample") in ("membership", "event"),
         "knowledge": bool(result.get("citations")),
         "onboarding": bool(result.get("checklist")),
     }

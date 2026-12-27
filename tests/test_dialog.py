@@ -93,3 +93,14 @@ class DialogTests(unittest.TestCase):
             turn = self.send("订单")["turn"]
             self.assertIsNone(turn["explanation"])
             self.assertIn("支付回执成功", turn["answer"])
+
+    def test_zero_logs_are_scoped_to_one_deployment_without_generated_generalizations(self):
+        from merchant_mvp import dialog_answer
+        report = {"decision":"reconcile","result":{"sample":"deployment","block_height":42,
+                  "outcome":"deployment_consistent_no_logs"}}
+        with patch.dict(os.environ, MERCHANT_DIALOG_WRITER="1"), patch.object(planner, "enabled", return_value=True), \
+                patch.object(planner, "_generate") as model:
+            facts = dialog_answer.chain_answer(report, "核对链上回执")
+            self.assertIn("本笔部署", facts)
+            self.assertIsNone(dialog_answer.write("核对链上回执", report, facts))
+            model.assert_not_called()
