@@ -99,23 +99,23 @@ def authenticate(header, cfg):
         raise HTTPException(401, "identity_required") from None
 
 
-def encode(raw, binding):
+def encode(raw, binding, cfg=None):
     if not production():
         return raw
-    cfg = settings()
+    cfg = cfg or settings()
     nonce = os.urandom(12)
     cipher = AESGCM(bytes.fromhex(cfg.keys[cfg.active]))
     sealed = cipher.encrypt(nonce, raw.encode(), json.dumps(binding).encode())
     return cfg.active + "." + (nonce + sealed).hex()
 
 
-def decode(stored, binding):
+def decode(stored, binding, cfg=None):
     if not production():
         return stored
     try:
         kid, data = stored.split(".", 1)
         buf = bytes.fromhex(data)
-        cipher = AESGCM(bytes.fromhex(settings().keys[kid]))
+        cipher = AESGCM(bytes.fromhex((cfg or settings()).keys[kid]))
         return cipher.decrypt(buf[:12], buf[12:], json.dumps(binding).encode()).decode()
     except (InvalidTag, ValueError, KeyError, TypeError):
         raise HTTPException(503, "history_unavailable") from None
@@ -123,3 +123,14 @@ def decode(stored, binding):
 
 def actor_id(user):
     return hashlib.sha256((user.issuer + "\0" + user.subject).encode()).hexdigest()[:24]
+
+
+def check_history_keys(db, cfg):
+    # One sample per key ID, using a single configuration snapshot. Writes must
+    # check inside the same SQLite transaction that persists both fields.
+    rows = db.execute("""SELECT owner,shop,id,revision,title,document FROM dialogs
+                       GROUP BY substr(document,1,instr(document,'.')-1)""")
+    for owner, shop, thread, rev, title, document in rows:
+        scope = owner, shop, thread, rev
+        decode(title, (*scope, "title"), cfg)
+        decode(document, (*scope, "document"), cfg)

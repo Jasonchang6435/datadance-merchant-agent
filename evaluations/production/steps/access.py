@@ -136,3 +136,17 @@ def masked(c):
     assert auth not in r.text and r.status_code==422
     r=post(c,"send",question="Bearer sensitive-credential")
     assert "sensitive-credential" not in r.text and "refuse" in r.text
+
+
+@then("错误密钥禁止新对话且回退后只有原对话")
+def conflicting_key(c):
+    cfg = c.root/"security.json"
+    original = cfg.read_bytes()
+    c.cfg["keys"]["k1"] = secrets.token_hex(32)
+    cfg.write_text(json.dumps(c.cfg))
+    assert c.client.get("/ready").status_code == 503
+    result = post(c,"send",question="订单")
+    cfg.write_bytes(original)
+    assert result.status_code == 503, f"expected 503 before streaming, got {result.status_code}"
+    assert [row["thread"] for row in post(c,"list").json()] == [c.thread]
+    assert c.client.get("/ready").status_code == 200

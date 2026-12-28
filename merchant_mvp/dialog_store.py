@@ -46,6 +46,11 @@ class Archive:
                     raise HTTPException(403, "shop_forbidden")
             yield db
 
+    def check_writable(self):
+        if runtime.production():
+            with self.transaction() as db:
+                runtime.check_history_keys(db, runtime.settings())
+
     def index(self):
         with self.transaction() as db:
             rows = db.execute("""SELECT id,title,revision,updated FROM dialogs
@@ -73,9 +78,15 @@ class Archive:
         doc["revision"] += 1
         doc["turns"].append(turn)
         key = (*self.scope, doc["thread"])
-        values = (old + 1, int(time.time()), runtime.encode(doc["turns"][0]["question"][:32], (*key,old+1,"title")),
-                  runtime.encode(json.dumps(doc, ensure_ascii=False), (*key,old+1,"document")))
+        document = json.dumps(doc, ensure_ascii=False)
         with self.transaction() as db:
+            cfg = None
+            if runtime.production():
+                cfg = runtime.settings()
+                runtime.check_history_keys(db, cfg)
+            values = (old + 1, int(time.time()),
+                      runtime.encode(doc["turns"][0]["question"][:32], (*key,old+1,"title"), cfg),
+                      runtime.encode(document, (*key,old+1,"document"), cfg))
             if old:
                 changed = db.execute("""UPDATE dialogs SET revision=?,updated=?,title=?,document=?
                     WHERE owner=? AND shop=? AND id=? AND revision=?""", (*values, *key, old))

@@ -127,6 +127,9 @@ async def dialog_endpoint(cmd: Command, request: Request):
     if cmd.revision >= 40:
         raise HTTPException(409, "dialog_full")
 
+    if runtime.production():
+        await asyncio.to_thread(archive.check_writable)
+
     async def stream():
         def line(event):
             return json.dumps(event, ensure_ascii=False) + "\n"

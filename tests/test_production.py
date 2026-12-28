@@ -107,3 +107,25 @@ class Production(unittest.TestCase):
             self.assertNotIn(raw,metrics+"".join(captured.output))
         self.assertIn('event="turn",outcome="done"',metrics)
         self.assertIn('"action": "login"',"".join(captured.output))
+
+    def test_key_changed_during_inference_stops_commit(self):
+        client = self.login()
+        query = dict(op="send", question="订单")
+        first = client.post("/agent/dialog", json=query)
+        self.assertIn('"type": "done"', first.text)
+        original = self.security.read_bytes()
+
+        from merchant_mvp.api import respond
+
+        def change_key(*args):
+            result = respond(*args)
+            self.cfg["keys"]["k1"] = os.urandom(32).hex()
+            self.security.write_text(json.dumps(self.cfg))
+            return result
+
+        with patch("merchant_mvp.api.respond", side_effect=change_key):
+            late = client.post("/agent/dialog", json=query)
+        self.security.write_bytes(original)
+        self.assertEqual(json.loads(late.text.splitlines()[-1])["type"], "error")
+        self.assertNotIn('"type": "delta"', late.text)
+        self.assertEqual(len(client.post("/agent/dialog", json={"op":"list"}).json()), 1)

@@ -57,13 +57,7 @@ def preflight():
     with staff.database() as db:
         staff.sessions(db)
         staff.invalidate(db, version)
-        # Refuse startup if an in-use key was removed or replaced.
-        rows = db.execute("""SELECT owner,shop,id,revision,title,document FROM dialogs
-                           GROUP BY substr(document,1,instr(document,'.')-1)""")
-        for owner, shop, thread, rev, title, document in rows:
-            scope = owner,shop,thread,rev
-            runtime.decode(title, (*scope,"title"))
-            runtime.decode(document, (*scope,"document"))
+        runtime.check_history_keys(db, cfg)
 
 
 async def housekeeping():
