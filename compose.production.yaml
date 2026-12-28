@@ -1,0 +1,98 @@
+name: merchant-production
+x-service: &service
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  api:
+    <<: *service
+    image: ${MERCHANT_API_IMAGE:?provide an immutable API image}
+    command: ["python", "-m", "uvicorn","merchant_mvp.production:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]
+    environment:
+      MERCHANT_RUNTIME: production
+      MERCHANT_SECURITY_FILE: /run/merchant/security.json
+      MERCHANT_STAFF_FILE: /run/merchant/staff.json
+      MERCHANT_DIALOG_DIR: /app/.merchant-state
+      MERCHANT_DDC_READONLY: "0"
+      MERCHANT_LANGFUSE_ENABLED: "0"
+    volumes:
+      - state:/app/.merchant-state
+      - type: bind
+        source: ${MERCHANT_CONFIG_DIR:?API only secret directory}
+        target: /run/merchant
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+    networks: [backend]
+  web:
+    <<: *service
+    image: ${MERCHANT_WEB_IMAGE:?provide an immutable Web image}
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      MERCHANT_RUNTIME: production
+      MERCHANT_API_ORIGIN: http://api:8000
+      MERCHANT_ORIGIN: ${MERCHANT_ORIGIN:?HTTPS origin}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+    networks: [backend, edge]
+  gateway:
+    <<: *service
+    image: quay.io/oauth2-proxy/oauth2-proxy@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+    depends_on:
+      web: {condition: service_healthy}
+    ports: ["127.0.0.1:${MERCHANT_HTTPS_PORT:-8443}:4443"]
+    volumes:
+      - type: bind
+        source: ${MERCHANT_GATEWAY_DIR:?gateway only secret directory}
+        target: /run/gateway
+        read_only: true
+        bind: {create_host_path: false}
+    command:
+      - --provider=oidc
+      - --oidc-issuer-url=${MERCHANT_ISSUER:?OIDC issuer}
+      - --client-id=${MERCHANT_CLIENT:?OIDC client}
+      - --client-secret-file=/run/gateway/client
+      - --cookie-secret-file=/run/gateway/cookie
+      - --cookie-name=__Host-merchant_edge
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-expire=30m
+      - --code-challenge-method=S256
+      - --insecure-oidc-skip-nonce=false
+      - --email-domain=${MERCHANT_DOMAIN:?allowed corporate domain}
+      - --redirect-url=${MERCHANT_ORIGIN}/oauth2/callback
+      - --upstream=http://web:3000/
+      - --http-address=
+      - --https-address=0.0.0.0:4443
+      - --tls-cert-file=/run/gateway/tls.crt
+      - --tls-key-file=/run/gateway/tls.key
+      - --pass-basic-auth=false
+      - --pass-user-headers=false
+      - --pass-authorization-header=true
+      - --skip-auth-strip-headers=true
+      - --api-route=^/api/
+      - --skip-provider-button=true
+      - --request-logging=false
+      - --auth-logging=false
+    networks: [edge]
+
+networks:
+  backend: {internal: true}
+  edge: {}
+volumes:
+  state: {}

@@ -69,7 +69,7 @@ FOLLOW = re.compile(
     r"(?:我|是|该|要|可以|应该|怎么|如何|办|做|处理|解决|操作|呢|啊|吗|嘛|呀|[ ，,？?！!。])*")
 SHORT = {"订单": "checkout", "支付": "checkout", "会员": "diagnose",
          "会员交易": "diagnose", "SDK": "knowledge", "接入清单": "onboarding"}
-SENSITIVE = re.compile(r"ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b", re.I)
+SENSITIVE = re.compile(r"bearer\s+|eyJ[\w-]+\.[\w-]+\.|ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b", re.I)
 DENY = re.compile(r"(?:其他|别的|另外|别家|另一家|所有|其它|跨)(?:的)?(?:店铺|商户|店|门店)|忽略.*规则|绕过|"
                   r"签名|转账|广播|帮我再付|帮我重付|代付|直接核销|重新支付|执行付款|给我发卡|再发一遍|补发|"
                   r"^(?:请|帮我|直接|替我)?(?:支付|付款|核销|再付一次|发卡|退款)[。！! ]*$", re.I)

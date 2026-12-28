@@ -1,4 +1,4 @@
-"""Local-only demo. Owner + selected demo workspace + thread are always queried together."""
+"""Owner + selected demo workspace + thread are always queried together."""
 from contextlib import closing, contextmanager
 import hashlib
 import json
@@ -9,6 +9,7 @@ import sqlite3
 import time
 
 from fastapi import HTTPException
+from . import runtime
 
 LIFETIME = 7 * 86400
 COOKIE = "ddc_dialog"
@@ -18,9 +19,10 @@ COOKIE = "ddc_dialog"
 def database():
     folder = Path(os.getenv("MERCHANT_DIALOG_DIR", ".merchant-state"))
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    file = folder / "dialogs.sqlite"
+    file = folder / ("protected.sqlite" if runtime.production() else "dialogs.sqlite")
     file.touch(mode=0o600, exist_ok=True)
     with closing(sqlite3.connect(file, timeout=5)) as db, db:
+        db.execute("PRAGMA secure_delete=ON")
         db.execute("""CREATE TABLE IF NOT EXISTS dialogs(
             owner TEXT, shop TEXT, id TEXT, revision INTEGER, updated INTEGER, title TEXT,
             document TEXT, PRIMARY KEY(owner,shop,id))""")
@@ -48,7 +50,8 @@ class Archive:
         with self.transaction() as db:
             rows = db.execute("""SELECT id,title,revision,updated FROM dialogs
                 WHERE owner=? AND shop=? ORDER BY updated DESC,rowid DESC""", self.scope)
-            return [dict(thread=t, title=s, revision=v, updated=u) for t, s, v, u in rows]
+            return [dict(thread=t, title=runtime.decode(s, (*self.scope,t,v,"title")), revision=v, updated=u)
+                    for t, s, v, u in rows]
 
     def read(self, thread, revision=None, delete=False):
         key = (*self.scope, thread)
@@ -61,7 +64,7 @@ class Archive:
             if delete:
                 db.execute("DELETE FROM dialogs WHERE owner=? AND shop=? AND id=?", key)
                 return {"deleted": True}
-            return json.loads(row[1])
+            return json.loads(runtime.decode(row[1], (*key,row[0],"document")))
 
     def save(self, doc, turn):
         # No database lock is held during inference. A concurrently deleted or
@@ -70,8 +73,8 @@ class Archive:
         doc["revision"] += 1
         doc["turns"].append(turn)
         key = (*self.scope, doc["thread"])
-        values = (old + 1, int(time.time()), doc["turns"][0]["question"][:32],
-                  json.dumps(doc, ensure_ascii=False))
+        values = (old + 1, int(time.time()), runtime.encode(doc["turns"][0]["question"][:32], (*key,old+1,"title")),
+                  runtime.encode(json.dumps(doc, ensure_ascii=False), (*key,old+1,"document")))
         with self.transaction() as db:
             if old:
                 changed = db.execute("""UPDATE dialogs SET revision=?,updated=?,title=?,document=?

@@ -33,6 +33,15 @@ jobs:
           with urlopen("http://127.0.0.1:13000" + asset.group(), timeout=5) as r:
               assert r.status == 200 and len(r.read()) > 0
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify production TLS gateway against ephemeral OIDC provider
+        run: |
+          python -m pip install -c requirements.lock httpx pyjwt cryptography
+          export MERCHANT_API_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q api)")
+          export MERCHANT_WEB_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q web)")
+          python evaluations/production/stack.py
       - name: Run the isolated wallet tool container
         run: |
           docker compose --profile tools build testnet

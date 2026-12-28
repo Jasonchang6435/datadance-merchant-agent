@@ -92,6 +92,8 @@ jobs:
         run: python -m behave evaluations/evidence --format progress --no-capture
       - name: Verify conversation continuity, staff authentication and shop isolation
         run: python -m behave evaluations/dialog --format progress --no-capture
+      - name: Test enterprise authentication, protected storage and observability
+        run: python -m behave evaluations/production --format progress --no-capture
       - name: Check staff access through the production Web proxy
         run: python scripts/check-staff.py
       - name: Replay local merchant journeys through Next.js and the Agent
