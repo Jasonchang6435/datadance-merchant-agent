@@ -2,8 +2,9 @@
 
 import {useEffect, useRef, useState} from "react";
 import type {Fixtures, Report, Sample} from "./types";
-import {Evidence, Icon, Mark, toolNames} from "./parts";
+import {Evidence, Icon, Mark, SourceLabel, toolNames} from "./parts";
 import "./dialog.css";
+import {Gate, type Session} from "./staff";
 
 type Shop = "north"|"south";
 type Options = {sample?:Sample|null; checkout:string; membership:string; version:string};
@@ -28,9 +29,10 @@ const scenes:Record<string,string> = {behind:"索引落后", visible:"已查到�
   wrong_chain:"网络不受支持",reverted:"交易失败",unknown:"索引进度未知",mismatch:"索引缺少记录"};
 const storageKey = (shop:Shop)=>"ddc-active-"+shop;
 
-async function request(shop:Shop, op:string, params:object={}) {
-  const res = await fetch("/api/agent/dialog",{method:"POST",headers:{"Content-Type":"application/json"},
+async function call(view:string,shop:Shop, op:string, params:object={}) {
+  const res = await fetch("/api/agent/dialog",{method:"POST",headers:{"Content-Type":"application/json","x-ddc-view":view},
     body:JSON.stringify({op,shop,...params})});
+  if (res.status===401 && view) window.dispatchEvent(new Event("ddc-locked"));
   if (!res.ok) throw Error(res.status===409 ? "对话已更新或已达 40 轮，请重新打开或新建对话。" :
     res.status===404 ? "找不到这个对话，可能已删除或过期。" : "无法连接本机服务，请刷新重试。");
   return res;
@@ -53,17 +55,23 @@ async function* events(res:Response) {
 }
 
 export default function Home() {
-  const [shop,setShop]=useState<Shop>();
-  useEffect(()=>{setShop(sessionStorage.getItem("ddc-shop")==="south"?"south":"north");},[]);
+  return <Gate>{(access,logout)=><Workspace key={access.view||"demo"} access={access} logout={logout}/>}</Gate>;
+}
+
+function Workspace({access,logout}:{access:Session;logout:()=>void}) {
+  const saved=sessionStorage.getItem("ddc-shop")==="south"?"south":"north";
+  const [shop,setShop]=useState<Shop>(access.shops && !access.shops[saved] ? Object.keys(access.shops)[0] as Shop : saved);
   function change(next:Shop) {
     sessionStorage.setItem("ddc-shop",next);
     setShop(next);
   }
   if(!shop) return <div className="boot">商户工作台</div>;
-  return <Desk key={shop} shop={shop} change={change}/>;
+  return <Desk access={access} logout={logout} key={shop} shop={shop} change={change}/>;
 }
 
-function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
+function Desk({shop,change,access,logout}:{shop:Shop;change:(s:Shop)=>void;access:Session;logout:()=>void}) {
+  const staff=access.shops?.[shop];
+  const request = (shop:Shop,op:string,params?:object)=>call(access.view||"",shop,op,params);
   const [fixtures,setFixtures]=useState<Fixtures>();
   const [items,setItems]=useState<Index[]>([]);
   const [chat,setChat]=useState<Conversation>();
@@ -129,14 +137,14 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
   async function send(value:string) {
     const question=value.trim();
     if(!question||busy||locked.current||!fixtures) return;
-    if (/私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b/i.test(question)) {
+    if (/ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b/i.test(question)) {
       setDraft(""); setError("已在浏览器拦截敏感内容，未发送。请勿输入钱包或客户资料。");return;
     }
     locked.current=true;
     setBusy(true);setError("");setDraft("");setPending(question);setStage("正在理解问题");
     configure(false);show("");askDelete(false);
     try {
-      const res=await request(shop,"send",{question, ...(chat ? {thread:chat.thread,revision:chat.revision}:{options})});
+      const res=await request(shop,"send",{question, ...(chat ? {thread:chat.thread,revision:chat.revision}:{options:staff?{sample:options.sample,version:options.version}:options})});
       for await(const event of events(res)) {
         if(event.type==="tool") setStage("正在查询 · "+toolNames[event.tool]);
         if(event.type==="explanation") setComment(event.text);
@@ -157,9 +165,9 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
 
   const topic=turns.at(-1)?.reports[0].decision;
   const sample=options.sample;
-  const suggestions=sample ? ["交易哈希是什么？","查看依据","再查一次"] : topic==="clarify" ? ["订单","会员","接入清单"] :
+  const suggestions=sample ? ["交易哈希是什么？","查看依据","再查一次"] : topic==="profile" ? ["查看依据","再查一次","怎么回复顾客？"] : topic==="clarify" ? ["订单","会员","接入清单"] :
     turns.at(-1)?.reports.length===2 ? ["订单","会员"] :
-    turns.at(-1)?.reports[0].result ? ["那我下一步该怎么办？","怎么回复顾客？","查看依据","再查一次"] : [];
+    turns.at(-1)?.reports[0].result ? ["那我下一步该怎么办？","怎么回复顾客？","再简短一点","查看依据","再查一次"] : [];
   return <div className="desk" onKeyDown={e=>{if(e.key==="Escape"){show("");configure(false);askDelete(false);}}}>
     {drawer && <button className="veil" aria-label="关闭面板" onClick={()=>show("")}/>}
     <nav className={drawer==="nav"?"shown":""}>
@@ -172,15 +180,15 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
         {items.map(i=><button key={i.thread} disabled={busy} className={chat?.thread===i.thread?"active":""}
           onClick={()=>open(i.thread)}><Icon name="chat"/><span>{i.title}</span></button>)}
       </div>
-      <a className="manual" href="/tools"><Icon name="grid"/>高级工具 <Icon name="arrow"/></a>
-      <label className="shop"><Icon name="shop"/><select aria-label="演示门店" disabled={busy} value={shop}
+      {staff ? <button className="manual" onClick={logout}><Icon name="shield"/>{access.employee} · 退出</button> : <a className="manual" href="/tools"><Icon name="grid"/>高级工具 <Icon name="arrow"/></a>}
+      <label className="shop"><Icon name="shop"/><select aria-label={staff?"授权门店":"演示门店"} disabled={busy} value={shop}
         onChange={e=>change(e.target.value as Shop)}>
-        {Object.entries(shops).map(([k,name])=><option key={k} value={k}>{name} · 演示</option>)}
+        {access.shops ? Object.entries(access.shops).map(([k,v])=><option key={k} value={k}>{v.name}</option>) : Object.entries(shops).map(([k,name])=><option key={k} value={k}>{name} · 演示</option>)}
       </select></label>
     </nav>
     <main className="conversation">
       <header><button className="mobile" aria-label="打开历史" onClick={()=>show("nav")}><Icon name="menu"/></button>
-        <strong>商户工作台</strong><span className="shop-label">{shops[shop]}</span><span className="readonly"><Icon name="shield"/>只读</span>
+        <strong>商户工作台</strong><span className="shop-label">{staff?.name||shops[shop]}</span><span className="readonly"><Icon name="shield"/>只读</span>
         <div className="stretch"/>
         <span className="model"><i className={fixtures?.local_planner?"on":""}/>{fixtures?.local_planner?"Qwen · 本机":"离线模式"}</span>
         {chat && <button disabled={busy} className="trash" onClick={()=>askDelete(true)} aria-label="删除对话"><Icon name="trash"/></button>}
@@ -191,7 +199,9 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
       <div className="timeline">
         {!turns.length && !pending ? <div className="intro">
           <Mark/><h1>今天想核对什么？</h1>
-          <p>{sample?"读取真实测试网回执和 Explore 索引，仅核对所选公开样本。":"查询演示订单、会员和 SDK，或切换到真实测试网。"}</p>
+          <p>{sample?"读取真实测试网回执和 Explore 索引，仅核对所选公开样本。":staff ? "付款与核销来自本地回放，未接入真实门店订单。" : "查询演示订单、会员和 SDK，或切换到真实测试网。"}</p>
+          {staff?.profile && !sample && <button className="profile-card" disabled={busy} onClick={()=>send("帮我看看当前门店的商户资料")}>
+            <Icon name="shop"/><b>查询商户资料</b><small>DDC-Dev · 实时只读</small><Icon name="arrow"/></button>}
           {sample ? <div className="examples liveCards">
             {["核对这笔交易的链上回执和日志","这笔交易的区块和哈希是什么？"].map(q=>
               <button key={q} disabled={busy} onClick={()=>send(q)}><Icon name="file"/><b>DDC-Dev · 实时核验</b><Icon name="arrow"/><span>{q}</span></button>)}
@@ -203,7 +213,7 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
         </div> : <div className="turns">
           {turns.map((t,i)=><div className="turn" key={i}>
             <div className="question">{t.question}</div>
-            <div className="speaker"><Mark/>DataDance <small className={sample?"real":""}>{sample?"DDC-Dev · 测试网":t.reports[0].mode==="sdk_source"?"SDK 源码":"模拟环境"}</small><small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
+            <div className="speaker"><Mark/>DataDance <SourceLabel report={t.reports[0]}/><small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
             {t.explanation && <div className="reply">{t.explanation}</div>}
             <div className={t.explanation?"fact-card":"reply"}>{t.answer}</div>
             <button className={"source "+(i===selected?"chosen":"")} onClick={()=>{select(i);if(innerWidth<=1100)show("proof");}}>
@@ -218,7 +228,7 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
         <div className="sources">
           <label>数据源<select aria-label="数据源" disabled={!!chat||busy} value={sample||""}
             onChange={e=>{setOptions({...options,sample:(e.target.value||null) as Sample|null});configure(false);setDraft("");}}>
-            <option value="">模拟业务与 SDK 资料</option>
+            <option value="">{staff?.profile?"商户资料、本地回放与 SDK":"模拟业务与 SDK 资料"}</option>
             {Object.entries(live).map(([k,v])=><option key={k} value={k} disabled={!fixtures?.ddc.enabled}>DDC-Dev · {v}</option>)}
           </select></label>
           {sample ? <small className="real">实时只读 · 链 44508</small> :
@@ -240,12 +250,12 @@ function Desk({shop,change}:{shop:Shop;change:(s:Shop)=>void}) {
           <textarea aria-label="商户问题" ref={input} value={draft} rows={2} maxLength={320} placeholder={sample?"询问所选 DDC-Dev 交易的回执、区块或日志…":chat?"继续追问这笔记录…":"询问订单、会员交易或 SDK 接入…"}
             onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(draft);}}}/>
           <div className="actions">
-            {sample ? <small>固定公开样本 · 不签名</small> : <button type="button" disabled={busy} aria-expanded={settings} onClick={()=>configure(!settings)}><Icon name="sliders"/>演示数据</button>}
+            {sample ? <small>固定公开样本 · 不签名</small> : staff ? <small>订单回放 · {fixtures?.checkout.scenarios[staff.replay]}</small> : <button type="button" disabled={busy} aria-expanded={settings} onClick={()=>configure(!settings)}><Icon name="sliders"/>演示数据</button>}
             <span className="stretch"/><small>{draft.length ? draft.length+"/320":"⇧ Enter 换行"}</small>
             <button className="send" disabled={busy||!draft.trim()||!fixtures} aria-label="发送"><Icon name="up"/></button>
           </div>
         </form>
-        <small>更换数据源请新建对话 · 本机保留 7 天 · 请勿输入密钥或客户信息</small>
+        <small>更换数据源请新建对话 · {staff?"退出后清除会话":"本机保留 7 天"} · 请勿输入密钥或客户信息</small>
       </footer>
     </main>
     <Evidence turn={current} number={selected+1} shown={drawer==="proof"} close={()=>show("")}/>

@@ -146,3 +146,10 @@ def verify_source(c, decision):
         assert r["mode"] == "ddc_testnet_readonly"
         assert "42" in c.live_turn["answer"] and "未核验最终性" in c.live_turn["answer"]
     assert not any(s["tool"] == "checkout" for s in r["trace"])
+
+
+@then("本轮来源标记为 {source}")
+def provenance(c, source):
+    report, = c.live_turn["reports"]
+    assert report["mode"] == source, (report["decision"],report["mode"],source)
+    assert bool(report["tool_calls"]) == (source != "none")

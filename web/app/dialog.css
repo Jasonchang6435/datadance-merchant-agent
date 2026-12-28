@@ -136,3 +136,19 @@
 .fact-card{font-size:14px;white-space:pre-wrap;text-align:left;color:#475a78;border-left:3px solid #8591e4;background:#f6f8fe;border-radius:0 9px 9px 0;padding:10px 13px;margin:11px 0;line-height:1.8;overflow-wrap:anywhere}
 .desk .sources label{max-width:100%}
 @media(max-width:550px){.sources label{width:100%}.sources select{flex:1}.intro p{margin-bottom:16px}}
+
+.staff-entry{display:grid;place-items:center;min-height:100dvh;background:#f7f8fc;color:#1c2842;font:14px/1.6 system-ui,sans-serif}
+.staff-entry form{box-sizing:border-box;width:min(408px,92vw);padding:30px 36px 36px;border:1px solid #e4e9f2;border-radius:22px;background:white;box-shadow:0 12px 40px #2635770c;display:grid;gap:12px}
+.staff-entry .brand{display:flex;align-items:center;gap:10px;padding:0;height:46px}
+.staff-entry h1{font-size:23px;margin:12px 0 0}
+.staff-entry p,.staff-entry small{color:#67738b;margin:0 0 10px}
+.staff-entry small{text-align:center;margin:6px 0 0}
+.staff-entry input,.staff-entry button{font:inherit;border:1px solid #cad2df;border-radius:10px;padding:12px;min-width:0}
+.staff-entry button{background:#6021cd;color:white;cursor:pointer;border:none}
+.staff-entry input:focus{outline:2px solid #6021cd}
+.staff-entry p[role=alert]{color:#962f43}
+.desk button.profile-card{background:var(--tint);color:var(--accent);margin:0 auto 12px;flex-wrap:wrap}
+.desk button.profile-card small{color:inherit}
+main.staff-entry{color-scheme:light;max-width:none;margin:0;padding:0}
+.staff-entry form{margin:0}
+.staff-entry input{background:white;color:#1c2842}

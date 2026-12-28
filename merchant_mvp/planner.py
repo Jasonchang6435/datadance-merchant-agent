@@ -56,24 +56,34 @@ def select_tool(question, topic=None):
     if topic in READS:
         label = next(k for k, v in LABELS.items() if v == topic)
         prompt += f"\n本对话上次已核查的业务类型为{label}。指代上文时沿用这一类型。明确换话题时按新问题分类，不确定时选意图不明。"
+    fields = {"tool": {"type": "string", "enum": list(LABELS)}}
+    goals = {"查询": "read", "向顾客解释": "customer", "精简": "brief", "处理建议": "next", "核验依据": "basis"}
+    if topic in ("checkout", "diagnose"):
+        prompt = prompt.replace("只有 tool 字段", "有 tool 和 goal 两个字段")
+        prompt += ("\n输出 tool 和 goal 两个字段。用 goal 标明用户要什么。改写给顾客看的话选向顾客解释，缩短上文选精简，"
+                   "问下一步选处理建议，追问根据选核验依据，其余选查询。只改表达时沿用上一业务类型。")
+        fields["goal"] = {"type":"string", "enum":list(goals)}
     payload = {
         "model": cfg["model"], "stream": False, "think": False,
-        "format": {"type": "object", "required": ["tool"], "additionalProperties": False,
-                   "properties": {"tool": {"type": "string", "enum": list(LABELS)}}},
+        "format": {"type": "object", "required": list(fields), "additionalProperties": False,
+                   "properties": fields},
         "options": {"temperature": 0, "num_predict": 48},
         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": question}],
     }
     with telemetry.observation("ollama.intent", "generation", model=cfg["model"]) as span:
         data = _generate(cfg, payload)
         choice = json.loads(data["message"]["content"])
-        if not isinstance(choice, dict) or set(choice) != {"tool"} or choice["tool"] not in LABELS:
+        if not isinstance(choice, dict) or set(choice) != set(fields) or choice["tool"] not in LABELS:
             raise ValueError("invalid_decision")
         decision = LABELS[choice["tool"]]
         span["output"] = {"decision": decision}
         counts = {k: data.get(v) for k, v in (("input", "prompt_eval_count"), ("output", "eval_count"))}
         if all(type(n) is int and n >= 0 for n in counts.values()):
             span["usage_details"] = counts
-        return {"decision": decision, "model": cfg["model"]}
+        result = {"decision": decision, "model": cfg["model"]}
+        if "goal" in fields:
+            result["goal"] = goals[choice["goal"]]
+        return result
 
 
 def _generate(cfg, payload):

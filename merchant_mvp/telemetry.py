@@ -14,7 +14,7 @@ _root = ContextVar("merchant_trace", default=None)
 _init_lock = Lock()
 HOST = "http://127.0.0.1:19300"
 TOOLS = frozenset({"reconcile", "checkout", "diagnose", "knowledge", "onboarding"})
-DECISIONS = TOOLS | {"refuse", "clarify", "identifier_in_text", "missing_context", "disabled",
+DECISIONS = TOOLS | {"profile", "refuse", "clarify", "identifier_in_text", "missing_context", "disabled",
                      "invalid_plan", "timeout", "unavailable"}
 ERRORS = {"tool_not_allowed", "invalid_plan", "budget_exhausted", "invalid_tool_input",
           "planner_timeout", "tool_timeout", "scope_mismatch"}
