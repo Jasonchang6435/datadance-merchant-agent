@@ -204,6 +204,9 @@ def read(s: TurnState):
                            checkout_scenario=options["checkout"],
                            version="fixture-v1" if tool == "onboarding" else options["version"])
         reports.append(agent.run_choice(req, choice))
+    for report in reports:
+        if not report["tool_calls"]:
+            report["mode"] = "none"
     return {"reports": reports}
 
 

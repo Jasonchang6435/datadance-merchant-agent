@@ -9,4 +9,5 @@ export type Data = {hashes?:Record<string,string>; outcome?:string; stage?:strin
   recipient_status?: "matched"|"mismatch"|"unverified"|"not_checked"; reason?: string; chain_status?: string; membership_status?: string; explorer_status?: string;
   status?: string; checklist?: string[]; source?: string | null; evidence?: Fact[]; citations?: {chunk_id:string;source:string;excerpt:string;version:string}[]};
 type Conclusion = {summary: string; key_findings: string[]; recommended_actions: string[]; confidence: number; source: string; latency_ms?: number};
-export type Report = {mode:string; conclusion?: Conclusion | null; langfuse_trace_id?:string; langfuse_url?:string; planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};
+export type Source = "none"|"ddc_profile"|"ddc_testnet_readonly"|"sdk_source"|"fixture";
+export type Report = {mode:Source; tool_calls:number; conclusion?: Conclusion | null; langfuse_trace_id?:string; langfuse_url?:string; planner:string; model?:string; answer?:string; decision?:string; result: Data | null; error: string | null; trace: {tool: string;status: string}[]};

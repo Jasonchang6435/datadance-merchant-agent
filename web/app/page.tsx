@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState} from "react";
 import type {Fixtures, Report, Sample} from "./types";
-import {Evidence, Icon, Mark, toolNames} from "./parts";
+import {Evidence, Icon, Mark, SourceLabel, toolNames} from "./parts";
 import "./dialog.css";
 import {Gate, type Session} from "./staff";
 
@@ -213,7 +213,7 @@ function Desk({shop,change,access,logout}:{shop:Shop;change:(s:Shop)=>void;acces
         </div> : <div className="turns">
           {turns.map((t,i)=><div className="turn" key={i}>
             <div className="question">{t.question}</div>
-            <div className="speaker"><Mark/>DataDance <small className={sample||t.reports[0].mode==="ddc_profile"?"real":""}>{t.reports[0].mode==="ddc_profile"?"DDC-Dev · 商户资料":sample?"DDC-Dev · 测试网":t.reports[0].mode==="sdk_source"?"SDK 源码" :t.reports[0].trace.length?"本地回放 / 演示":"未查询业务数据"}</small><small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
+            <div className="speaker"><Mark/>DataDance <SourceLabel report={t.reports[0]}/><small>{new Date(t.time).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}</small></div>
             {t.explanation && <div className="reply">{t.explanation}</div>}
             <div className={t.explanation?"fact-card":"reply"}>{t.answer}</div>
             <button className={"source "+(i===selected?"chosen":"")} onClick={()=>{select(i);if(innerWidth<=1100)show("proof");}}>
