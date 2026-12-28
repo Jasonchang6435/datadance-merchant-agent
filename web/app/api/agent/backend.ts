@@ -1,6 +1,13 @@
 export const base = () => process.env.MERCHANT_API_ORIGIN || "http://127.0.0.1:8000";
 
-export async function callBackend(path: "/agent/fixtures" | "/agent/query", body?: string, cookie?:string) {
+// Only the production gateway supplies an ID token. Never echo it to the browser.
+export function identity(request?:Request):Record<string,string> {
+  if (process.env.MERCHANT_RUNTIME!=="production" || !request) return {};
+  const bearer=request.headers.get("authorization");
+  return bearer ? {Authorization:bearer} : {};
+}
+
+export async function callBackend(path: "/agent/fixtures" | "/agent/query", body?: string, cookie?:string, request?:Request) {
   let task;
   try {
     task = body && JSON.parse(body)?.task;
@@ -12,7 +19,7 @@ export async function callBackend(path: "/agent/fixtures" | "/agent/query", body
   try {
     const response = await fetch(new URL(path, base()), {
       method: body === undefined ? "GET" : "POST",
-      redirect:"error", headers: {"Content-Type": "application/json", ...(cookie ? {cookie} : {})},
+      redirect:"error", headers: {"Content-Type": "application/json", ...identity(request), ...(cookie ? {cookie} : {})},
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(timeout),

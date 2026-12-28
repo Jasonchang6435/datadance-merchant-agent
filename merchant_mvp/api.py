@@ -1,12 +1,15 @@
-"""Read-only HTTP surface. Intended for localhost, optional local staff scopes."""
+"""Read-only HTTP surface. Demo, local staff and dedicated production entry points."""
 import asyncio
 import json
 import re
 import secrets
+import time
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse, StreamingResponse
-from . import staff
+from . import operations, runtime, staff
 from .dialog import Command, Options, respond
 from .dialog_store import Archive, COOKIE, LIFETIME, fresh
 from pydantic import BaseModel, StrictInt, StrictStr
@@ -14,10 +17,20 @@ from .agent import Inputs, ask, demo_cases
 from .core import Query, onboarding
 from .fixtures import FixturePorts, service
 
-app = FastAPI(title="DataDance Merchant Agent Workbench", version="0.1.0")
+app = FastAPI(title="DataDance Merchant Agent Workbench", version="0.1.0", lifespan=operations.lifespan)
+app.middleware("http")(operations.guard)
 
 
-app.post("/agent/session")(staff.endpoint)
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    if runtime.production():
+        return JSONResponse({"detail":"invalid_request"}, status_code=422)
+    return await request_validation_exception_handler(request,exc)
+
+
+@app.post("/agent/session")
+async def session(request: Request):
+    return await staff.endpoint(request)
 
 
 def _wire_evidence(value, field=None):
@@ -90,6 +103,7 @@ async def dialog_endpoint(cmd: Command, request: Request):
             raise HTTPException(401, "initialize_browser")
         cookie = secrets.token_hex(32)
     archive = Archive(cookie, cmd.shop, guarded=shop is not None)
+    operations.record(cmd.op, "authorized", cmd.shop)
     headers = {"Cache-Control": "private, no-store"}
     if cmd.op == "list":
         response = JSONResponse(await asyncio.to_thread(archive.index), headers=headers)
@@ -113,6 +127,9 @@ async def dialog_endpoint(cmd: Command, request: Request):
     if cmd.revision >= 40:
         raise HTTPException(409, "dialog_full")
 
+    if runtime.production():
+        await asyncio.to_thread(archive.check_writable)
+
     async def stream():
         def line(event):
             return json.dumps(event, ensure_ascii=False) + "\n"
@@ -124,14 +141,24 @@ async def dialog_endpoint(cmd: Command, request: Request):
             loop.call_soon_threadsafe(queue.put_nowait, event)
 
         def run():
+            started = time.monotonic()
+            outcome = "error"
             try:
                 turn = _wire_evidence(respond(doc, cmd.question, publish, shop))
                 if not archive.save(doc, turn):
+                    outcome = "conflict"
                     publish({"type": "conflict"})
                     return
+                outcome = "tool_error" if any(r.get("error") for r in turn["reports"]) else "done"
                 publish({"type": "done", "thread": doc["thread"], "revision": doc["revision"], "turn": turn})
             except Exception:
                 publish({"type": "error"})
+            finally:
+                if runtime.production():
+                    operations.record("send", outcome, cmd.shop)
+                    operations.count("turn", outcome)
+                    elapsed = time.monotonic() - started
+                    operations.count("turn_latency", "lt1s" if elapsed < 1 else "lt10s" if elapsed < 10 else "gte10s")
 
         yield line({"type": "planning"})
         job = asyncio.create_task(asyncio.to_thread(run))

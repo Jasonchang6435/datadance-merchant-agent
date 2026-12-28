@@ -33,6 +33,7 @@ async function call(view:string,shop:Shop, op:string, params:object={}) {
   const res = await fetch("/api/agent/dialog",{method:"POST",headers:{"Content-Type":"application/json","x-ddc-view":view},
     body:JSON.stringify({op,shop,...params})});
   if (res.status===401 && view) window.dispatchEvent(new Event("ddc-locked"));
+  if (res.status===429) throw Error("请求过于频繁，请稍后重试。");
   if (!res.ok) throw Error(res.status===409 ? "对话已更新或已达 40 轮，请重新打开或新建对话。" :
     res.status===404 ? "找不到这个对话，可能已删除或过期。" : "无法连接本机服务，请刷新重试。");
   return res;
@@ -137,7 +138,7 @@ function Desk({shop,change,access,logout}:{shop:Shop;change:(s:Shop)=>void;acces
   async function send(value:string) {
     const question=value.trim();
     if(!question||busy||locked.current||!fixtures) return;
-    if (/ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b/i.test(question)) {
+    if (/bearer\s+|eyJ[\w-]+\.[\w-]+\.|ddc_[a-z0-9_-]{32,}|访问码|私钥|助记词|密钥|private key|seed phrase|sk-[\w-]{12,}|\b[a-f0-9]{64}\b/i.test(question)) {
       setDraft(""); setError("已在浏览器拦截敏感内容，未发送。请勿输入钱包或客户资料。");return;
     }
     locked.current=true;
