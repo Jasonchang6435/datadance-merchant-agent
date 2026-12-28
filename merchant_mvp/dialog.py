@@ -76,6 +76,26 @@ DENY = re.compile(r"(?:其他|别的|另外|别家|另一家|所有|其它|跨)(
 OTHER = re.compile(r"(?:另一|换|其他|别的|下一个|不同).{0,4}(?:订单|交易|顾客|用户|会员)")
 
 
+# A rewrite can only change the presentation of the last verified topic.
+# Leave questions with new business terms to the normal intent and scope checks.
+STYLE_WORDS = re.compile(
+    r"一句话|一段|一点|一下|帮忙|帮我|给我|应该|请问|怎么|怎样|如何|才好|能不能|可以|"
+    r"顾客|客户|客人|用户|回复|解释|答复|转述|话术|告诉|说明|简短|简单|简洁|通俗|口语化|"
+    r"[再短些点那我该要能吗啊吧呢请对跟向给他说得写个下讲清楚来让的好用就更改成这事 ？?。！!，,]")
+
+
+def presentation(question, memory):
+    if STYLE_WORDS.sub("", question):
+        return None
+    brief = re.search("短|一句话|简单|简洁|通俗|口语化", question)
+    customer = re.search("顾客|客户|用户|客人", question)
+    if brief:
+        return "customer_brief" if customer or memory.get("audience") else "brief"
+    if re.search("回复|解释|话术|告诉|答复|说|转述|说明", question):
+        return "customer"
+    return None
+
+
 def resolve(s: TurnState):
     q, memory = s["question"], s["memory"]
 
@@ -98,7 +118,8 @@ def resolve(s: TurnState):
             return pick("clarify", prompt="当前门店没有绑定开发网商户资料，未查询其他门店。")
         return pick("profile")
     intro = re.sub(r"^(?:你好|您好|嗨|hello|hi)[呀啊，,！!。 ]+", "", q, flags=re.I)
-    if re.fullmatch(r"(?:你好|您好|嗨|在吗|hi|hello|你是谁|你(?:都|还)?(?:能|可以)(?:帮我)?(?:做什么|查什么|查哪些|帮我什么|干嘛|做些什么)|怎么用)[呢呀吗？?！!。 ]*", intro or q, re.I):
+    intro = intro.removeprefix("请问").lstrip("，, ")
+    if re.fullmatch(r"(?:你好|您好|嗨|在吗|hi|hello|你是谁|你(?:都|还)?(?:能|可以)(?:帮我)?(?:做什么|查什么|查些什么|查哪些|帮我什么|干嘛|做些什么)|怎么用)[呢呀吗？?！!。 ]*", intro or q, re.I):
         if sample:
             return pick("clarify", prompt="我可以核对这笔 DDC-Dev 样本的交易回执和 Explore 日志。你想先看区块、哈希，还是对账结果？")
         if shop:
@@ -126,14 +147,13 @@ def resolve(s: TurnState):
         return pick("clarify", prompt="真实门店订单尚未接入。你可以查开发网商户资料，或新建对话选择公开的测试网交易。本轮没有读取本地回放。")
     if wants_real:
         return pick("clarify", prompt="真实商户订单尚未接入。要查公开链上记录，请新建对话并选择 DDC-Dev 样本，本轮未查询模拟记录。")
-    if re.fullmatch(r"(?:那|这|能不能|麻烦|请|再|帮我|能|给|跟|对|给我|用|改成|改得|说得|说|更|点|些|一点|一句话|简短|简单|简洁|通俗|口语化|讲|解释|下|一下|顾客|客户|听|清楚|吗|呢|吧|[，, ！!？?。])+", q) and re.search("一句话|简短|简单|简洁|通俗|口语化|说给", q):
+    style = presentation(q, memory)
+    if style:
         if memory.get("topic") in ("checkout", "diagnose", "profile"):
-            return pick(memory["topic"], follow="customer_brief" if re.search("顾客|客户", q) or memory.get("audience") else "brief")
-        return pick("clarify", prompt="想简短说明哪件事？可以先查订单、会员交易或商户资料。")
-    if re.fullmatch(r"(?:那|我|这事|请问|应该|该|要|帮我|请|给我|怎么|怎样|如何|跟|向|对|给|回复|解释|说|告诉|写|一下|一句话|一段|话术|答复|客户|顾客|用户|呢|[ ？?。！!])+", q) and re.search("回复|解释|话术|告诉|答复|说", q):
-        if memory.get("topic"):
-            return pick(memory["topic"], follow="customer", subject=memory.get("subject", ""))
-        return pick("clarify")
+            return pick(memory["topic"], follow=style)
+        if memory.get("topic") in ("knowledge", "onboarding"):
+            return pick(memory["topic"], follow=style, subject=memory.get("subject", ""))
+        return pick("clarify", prompt="想说明哪件事？可以先查订单、会员交易或商户资料。")
     if re.fullmatch(r"[那这我是你有什么到底能要还不用需再重新一次笔吗呢付钱款支扣会复了被两多 ？?，,。]+", q) and re.search("再付|重复扣|扣两次|再支付|重新付", q):
         if memory.get("topic") == "checkout":
             return pick("checkout", follow="repeat")
